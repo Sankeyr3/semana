@@ -29,6 +29,7 @@ public class MainActivity extends Activity {
         web.setWebViewClient(new WebViewClient());
         web.addJavascriptInterface(new Store(), "AndroidStore");
         setContentView(web);
+        Alarms.channel(this);
         web.loadUrl("file:///android_asset/index.html");
     }
 
@@ -76,6 +77,20 @@ public class MainActivity extends Activity {
                     d.setSystemUiVisibility(f);
                     web.setBackgroundColor(c);
                 } catch (Exception ignored) {}
+            });
+        }
+
+        // Lista de avisos [{at, title, text}] calculada en la web
+        @JavascriptInterface
+        public void setAlarms(String json) { Alarms.schedule(MainActivity.this, json); }
+
+        // Pide permiso de notificaciones (Android 13+) la primera vez que se activa un aviso
+        @JavascriptInterface
+        public void askNotify() {
+            runOnUiThread(() -> {
+                if (android.os.Build.VERSION.SDK_INT >= 33
+                    && checkSelfPermission("android.permission.POST_NOTIFICATIONS") != android.content.pm.PackageManager.PERMISSION_GRANTED)
+                    requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"}, 1);
             });
         }
 

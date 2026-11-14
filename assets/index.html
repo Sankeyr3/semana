@@ -181,6 +181,7 @@ textarea { min-height: 70px; resize: vertical; }
 .menu .b { border: 0; text-align: left; padding: 11px 14px; }
 .menu .b + .b { border-top: 1px dashed var(--line); }
 .task.menu-on { background: var(--soft); }
+.edge-hint { position: fixed; top: 0; bottom: 0; width: 6px; background: var(--accent); opacity: .7; z-index: 30; pointer-events: none; }
 .task.flash { animation: flash 1.2s ease; }
 @keyframes flash { 0%, 60% { background: var(--soft); outline: 1px solid var(--accent); } }
 @media (prefers-reduced-motion: reduce) { .task.flash { animation: none; } }
@@ -219,7 +220,8 @@ textarea { min-height: 70px; resize: vertical; }
 <div class="menu" id="menu" hidden>
   <button class="b" data-menu="edit">editar</button>
   <button class="b" data-menu="fail"></button>
-  <button class="b" data-menu="dup">duplicar al día siguiente</button>
+  <button class="b" data-menu="dup">duplicar</button>
+  <button class="b danger" data-menu="del">borrar</button>
 </div>
 <div class="toast" id="toast" hidden></div>
 
@@ -252,6 +254,7 @@ function load() {
   let raw = '';
   try { raw = window.AndroidStore ? window.AndroidStore.load() : (localStorage.getItem(KEY) || ''); } catch (e) {}
   if (raw) { try { state = Object.assign(state, JSON.parse(raw)); } catch (e) {} }
+  for (const m of [state.order, state.orderDow]) for (const k of Object.keys(m || {})) m[k] = [...new Set(m[k])];
 }
 function save() {
   const raw = JSON.stringify(state);
@@ -259,6 +262,41 @@ function save() {
     if (window.AndroidStore) { if (!window.AndroidStore.save(raw)) toast('no se pudo guardar'); }
     else localStorage.setItem(KEY, raw);
   } catch (e) { toast('no se pudo guardar'); }
+  scheduleAlarms();
+}
+// Resumen diario: { on, times: ['08:00', ...] } (antes era una sola "time")
+const daily = () => {
+  const d = Object.assign({ on: false }, state.daily);
+  d.times = (d.times && d.times.length ? d.times : [d.time || '08:00']).slice().sort();
+  return d;
+};
+// Notificaciones: las próximas 8 semanas de tareas con aviso, sin las ya hechas o quitadas
+function scheduleAlarms() {
+  if (!window.AndroidStore || !window.AndroidStore.setAlarms) return;
+  const out = [], now = Date.now(), today = todayStr();
+  for (let i = 0; i < 56; i++) {
+    const d = addDays(today, i), [y, m, dd] = d.split('-').map(Number);
+    for (const t of state.tasks) {
+      const nt = t.notify && (t.notifyTime || t.time);
+      if (!nt || !occursOn(t, d)) continue;
+      const k = t.id + '|' + d;
+      if (state.done[k] || state.failed[k]) continue;
+      const [hh, mm] = nt.split(':').map(Number), at = new Date(y, m - 1, dd, hh, mm).getTime();
+      if (at > now) out.push({ at, title: t.title, text: [t.time, t.notes].filter(Boolean).join(' · ') });
+    }
+  }
+  // Resumen diario: una notificación con todas las tareas pendientes de ese día
+  if (daily().on) for (let i = 0; i < 56; i++) for (const time of daily().times) {
+    const d = addDays(today, i), [y, m, dd] = d.split('-').map(Number), [hh, mm] = time.split(':').map(Number);
+    const at = new Date(y, m - 1, dd, hh, mm).getTime();
+    if (at <= now) continue;
+    const list = tasksOn(d).filter(t => !state.done[t.id + '|' + d] && !state.failed[t.id + '|' + d]);
+    if (!list.length) continue;
+    out.push({ at, title: 'Hoy: ' + list.length + (list.length === 1 ? ' tarea' : ' tareas'),
+      text: list.map(t => (t.time ? t.time + ' ' : '· ') + t.title).join('\n') });
+  }
+  out.sort((a, b) => a.at - b.at);
+  try { window.AndroidStore.setAlarms(JSON.stringify(out.slice(0, 300))); } catch (e) {}
 }
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 
@@ -278,7 +316,7 @@ function tasksOn(d) {
   const def = state.tasks.filter(t => occursOn(t, d)).sort(byTime);
   const ord = (state.order && state.order[d]) || (state.orderDow && state.orderDow[isoDow(d)]);
   if (!ord) return def;
-  const known = ord.map(id => def.find(t => t.id === id)).filter(Boolean);
+  const known = [...new Set(ord)].map(id => def.find(t => t.id === id)).filter(Boolean);
   const out = known.slice();
   def.forEach((t, i) => { if (!known.includes(t)) out.splice(Math.min(i, out.length), 0, t); });
   return out;
@@ -469,6 +507,13 @@ function renderSettings() {
       '<small>' + (state.custom ? 'tus colores' : 'crea el tuyo') + '</small></button>' +
     '</div></div>' +
     (state.theme === 'custom' && state.custom ? customEditor() : '') +
+    '<div class="row"><div class="field"><span class="lab">resumen diario (notificación con las tareas del día)</span><div class="chips">' +
+      '<button class="b' + (daily().on ? ' on' : '') + '" id="dsToggle">' + (daily().on ? '✓ activado' : 'activar') + '</button></div></div>' +
+      '</div>' +
+    (daily().on ? '<div class="field"><span class="lab">a qué horas</span><div class="chips">' +
+      daily().times.map((t, i) => '<span style="display:flex;gap:4px"><input type="time" data-ds-time="' + i + '" value="' + esc(t) + '">' +
+        (daily().times.length > 1 ? '<button class="b" data-ds-del="' + i + '" aria-label="quitar hora">✕</button>' : '') + '</span>').join('') +
+      '<button class="b" id="dsAdd">+ hora</button></div></div>' : '') +
     '<div class="field"><label for="bk">copia de seguridad (copia este texto y guárdalo; pega uno para restaurar)</label>' +
     '<textarea id="bk" style="min-height:140px;font-size:11px"></textarea>' +
     '<div class="chips"><button class="b" id="bkSel">seleccionar todo</button><button class="b" id="bkRestore">restaurar desde el texto</button></div>' +
@@ -476,6 +521,20 @@ function renderSettings() {
     '<div class="field"><span class="lab">datos</span><div class="note-box">' + state.tasks.length + ' tareas guardadas en este móvil (' +
     state.tasks.filter(t => t.kind === 'repeat').length + ' fijas).</div></div></div>';
   $('bk').value = JSON.stringify(state);
+  $('dsToggle').onclick = () => {
+    state.daily = { on: !daily().on, times: daily().times };
+    if (state.daily.on) try { window.AndroidStore && window.AndroidStore.askNotify && window.AndroidStore.askNotify(); } catch (e) {}
+    save(); render(); toast(state.daily.on ? 'resumen diario activado' : 'resumen diario desactivado');
+  };
+  const setTimes = times => { state.daily = { on: true, times: [...new Set(times)].sort() }; save(); render(); };
+  document.querySelectorAll('[data-ds-time]').forEach(inp => inp.onchange = () => {
+    if (!inp.value) return; const t = daily().times; t[+inp.dataset.dsTime] = inp.value; setTimes(t); toast('guardado');
+  });
+  document.querySelectorAll('[data-ds-del]').forEach(b => b.onclick = () => setTimes(daily().times.filter((_, i) => i !== +b.dataset.dsDel)));
+  if ($('dsAdd')) $('dsAdd').onclick = () => {
+    const t = daily().times, last = t[t.length - 1], h = Math.min(23, +last.slice(0, 2) + 4);
+    setTimes(t.concat(String(h).padStart(2, '0') + last.slice(2)));
+  };
   if ($('ctBase')) {
     $('ctBase').onchange = e => { if (!e.target.value) return; state.custom = themeColors(e.target.value); save(); applyTheme(); render(); toast('colores copiados de ' + e.target.value); };
     document.querySelectorAll('[data-ct]').forEach(inp => {
@@ -512,6 +571,7 @@ function openEditor(opts) {
   if (!f.date) f.date = opts.date || todayStr();
   if (!f.days) f.days = [isoDow(f.date)];
   if (!f.start) f.start = f.date;
+  if (f.notify && !f.notifyTime) f.notifyTime = f.time || '';
   ed = { id: t ? t.id : null, occ: opts.date || null, scope: 'series', confirmDel: false, f };
   drawEditor();
   $('sheet').hidden = false;
@@ -545,11 +605,14 @@ function drawEditor() {
       '<div class="field"><label for="fStart">desde</label><input type="date" id="fStart" value="' + esc(f.start) + '"></div>' +
       '<div class="field"><label for="fEnd">hasta (opcional)</label><input type="date" id="fEnd" value="' + esc(f.end || '') + '"></div></div>';
   }
+  h += '<div class="row"><div class="field"><span class="lab">notificación</span><div class="chips"><button class="b' + (f.notify ? ' on' : '') + '" data-notify="1">' + (f.notify ? '✓ activada' : 'activar') + '</button></div></div>';
+  if (f.notify) h += '<div class="field"><label for="fNotifyTime">hora del aviso</label><input type="time" id="fNotifyTime" value="' + esc(f.notifyTime || '') + '"></div>';
+  h += '</div>';
   h += '<div class="field"><label for="fNotes">notas</label><textarea id="fNotes" maxlength="1000" placeholder="detalles, dirección, qué grabar...">' + esc(f.notes) + '</textarea></div>';
   h += '<div class="err" id="eErr"></div></div><div class="actions"><div class="chips">';
   if (existing) {
     if (repOcc) h += '<button class="b" id="eSkip">quitar solo este día</button>';
-    h += '<button class="b danger' + (ed.confirmDel ? ' on' : '') + '" id="eDel">' + (ed.confirmDel ? '¿seguro? pulsa otra vez' : (isRep ? 'borrar fija' : 'borrar')) + '</button>';
+    h += '<button class="b danger' + (ed.confirmDel ? ' on' : '') + '" id="eDel">' + (ed.confirmDel ? '¿seguro? pulsa otra vez' : (isRep ? (f.end && f.end < todayStr() ? 'borrar del todo' : 'borrar fija (desde hoy)') : 'borrar')) + '</button>';
   }
   h += '</div><button class="b" id="eSave">guardar</button></div>';
   $('sheet').innerHTML = h;
@@ -559,6 +622,7 @@ function readForm() {
   const f = ed.f, v = id => $(id) ? $(id).value : undefined;
   if (v('fTitle') !== undefined) f.title = v('fTitle').trim();
   if (v('fTime') !== undefined) f.time = v('fTime');
+  if (v('fNotifyTime') !== undefined) f.notifyTime = v('fNotifyTime');
   if (v('fNotes') !== undefined) f.notes = v('fNotes').trim();
   if (v('fDate') !== undefined) { if (ed.scope === 'one' && f.kind === 'repeat') ed.oneDate = v('fDate'); else f.date = v('fDate'); }
   if (v('fEvery') !== undefined) f.every = Number(v('fEvery'));
@@ -572,7 +636,8 @@ function saveEditor() {
   readForm();
   const f = ed.f, err = $('eErr');
   if (!f.title) return err.textContent = 'Escribe qué tienes que hacer.';
-  const clean = { title: f.title, notes: f.notes || '', time: f.time || '' };
+  if (f.notify && !f.notifyTime) return err.textContent = 'Pon la hora del aviso.';
+  const clean = { title: f.title, notes: f.notes || '', time: f.time || '', notify: !!f.notify, notifyTime: f.notify ? f.notifyTime : '' };
   if (ed.id && f.kind === 'repeat' && ed.occ && ed.scope === 'one') {
     // Excepción: saca ese día de la serie y crea una puntual con los cambios
     const day = ed.oneDate || ed.occ;
@@ -603,12 +668,20 @@ function saveEditor() {
 
 function deleteTask() {
   if (!ed.confirmDel) { readForm(); ed.confirmDel = true; return drawEditor(); }
-  const id = ed.id;
+  const t = state.tasks.find(x => x.id === ed.id), today = todayStr();
+  if (t.kind === 'repeat' && t.start < today && !(t.end && t.end < today)) {
+    // Fija con historial: se termina ayer; los días pasados (y lo que marcaste) se quedan
+    t.end = addDays(today, -1);
+    save(); closeEditor(); render(); return toast('borrada desde hoy; el historial se queda');
+  }
+  removeTask(ed.id); closeEditor(); render(); toast('borrada');
+}
+function removeTask(id) {
   state.tasks = state.tasks.filter(t => t.id !== id);
   for (const m of [state.done, state.failed]) for (const k of Object.keys(m)) if (k.startsWith(id + '|')) delete m[k];
   for (const k of Object.keys(state.skip)) if (k.startsWith(id + '|')) delete state.skip[k];
   for (const m of [state.order, state.orderDow]) for (const k of Object.keys(m || {})) m[k] = m[k].filter(x => x !== id);
-  save(); closeEditor(); render(); toast('borrada');
+  save();
 }
 
 // ---------- Eventos ----------
@@ -625,6 +698,12 @@ $('sheet').addEventListener('click', e => {
     readForm(); ed.f.kind = b.dataset.kind;
     if (ed.f.kind === 'repeat' && !ed.f.days.length) ed.f.days = [isoDow(ed.f.date)];
     if (ed.f.kind === 'repeat' && !ed.id) { ed.f.start = ed.f.date; ed.f.days = [isoDow(ed.f.date)]; }
+    return drawEditor();
+  }
+  if (b.dataset.notify) {
+    readForm(); ed.f.notify = !ed.f.notify;
+    if (ed.f.notify && !ed.f.notifyTime) ed.f.notifyTime = ed.f.time || '';
+    if (ed.f.notify) try { window.AndroidStore && window.AndroidStore.askNotify && window.AndroidStore.askNotify(); } catch (e) {}
     return drawEditor();
   }
   if (b.dataset.scope) { readForm(); ed.scope = b.dataset.scope; return drawEditor(); }
@@ -652,19 +731,22 @@ $('main').addEventListener('click', e => {
 });
 
 // ---------- Menú al tocar una tarea: editar / duplicar ----------
-let menuKey = null, menuClosedKey = null;
+let menuKey = null, menuClosedKey = null, menuOpenedAt = 0;
 function openMenu(key, anchor) {
   menuKey = key;
   // "no hecha" a mano; en días pasados sin marcar ya lo es sola, así que no hace falta la opción
   const fb = $('menu').querySelector('[data-menu=fail]'), past = key.split('|')[1] < todayStr();
   fb.textContent = state.failed[key] ? 'quitar "no hecha"' : 'marcar como no hecha';
   fb.hidden = !state.failed[key] && past && !state.done[key];
+  const db = $('menu').querySelector('[data-menu=del]');
+  db.classList.remove('on'); delete db.dataset.confirm; db.textContent = 'borrar';
   const m = $('menu'), row = anchor.closest('.task'), r = row.getBoundingClientRect();
   row.classList.add('menu-on');
   m.hidden = false;
   const below = r.bottom + 4, fits = below + m.offsetHeight < innerHeight - 8;
   m.style.top = (fits ? below : Math.max(8, r.top - m.offsetHeight - 4)) + 'px';
-  m.style.left = Math.min(r.left + 34, innerWidth - m.offsetWidth - 16) + 'px';
+  // Pegado a la derecha de la tarea: ahí cae el pulgar derecho
+  m.style.left = Math.max(8, Math.min(r.right, innerWidth - 8) - m.offsetWidth - 8) + 'px';
 }
 function closeMenu() {
   if ($('menu').hidden) return;
@@ -676,11 +758,18 @@ function closeMenu() {
 document.addEventListener('click', e => {
   menuClosedKey = null;
   if ($('menu').hidden || e.target.closest('#menu')) return;
+  // El click que llega justo al soltar tras mantener pulsado no debe cerrar el menú recién abierto
+  const row = e.target.closest('.task');
+  if (Date.now() - menuOpenedAt < 600 && row && row.dataset.key === menuKey) { e.stopPropagation(); e.preventDefault(); return; }
   menuClosedKey = menuKey; closeMenu();
 }, true);
 $('main').addEventListener('scroll', closeMenu, { passive: true });
 $('menu').addEventListener('click', e => {
   const b = e.target.closest('[data-menu]'), key = menuKey; if (!b) return;
+  // Borrar pide un segundo toque (el menú sigue abierto mientras)
+  if (b.dataset.menu === 'del' && !b.dataset.confirm) {
+    b.dataset.confirm = 1; b.classList.add('on'); b.textContent = '¿seguro? pulsa otra vez'; return;
+  }
   closeMenu();
   const [id, d] = key.split('|');
   if (b.dataset.menu === 'edit') openEditor({ id, date: d });
@@ -688,26 +777,48 @@ $('menu').addEventListener('click', e => {
     if (state.failed[key]) delete state.failed[key]; else { state.failed[key] = 1; delete state.done[key]; }
     save(); render();
   }
+  else if (b.dataset.menu === 'del') {
+    // Solo ese día: la puntual se borra; de una fija se quita ese día y el resto de la serie sigue
+    const t = state.tasks.find(x => x.id === id);
+    if (t.kind === 'repeat') { state.skip[key] = 1; delete state.done[key]; delete state.failed[key]; save(); }
+    else removeTask(id);
+    render(); toast('borrada de este día');
+  }
   else duplicateTask(id, d);
 });
-// Copia exacta como tarea puntual al día siguiente; desde ahí se puede arrastrar a otro día
+// Copia exacta como tarea puntual el mismo día, justo debajo; desde ahí se puede arrastrar a otro día
 function duplicateTask(id, d) {
-  const t = state.tasks.find(x => x.id === id), to = addDays(d, 1), nid = uid();
-  state.tasks.push({ id: nid, kind: 'once', date: to, title: t.title, notes: t.notes, time: t.time });
-  save();
-  weekStart = mondayOf(to); render();
+  const t = state.tasks.find(x => x.id === id), to = d, nid = uid();
+  const ids = tasksOn(d).map(x => x.id);
+  ids.splice(ids.indexOf(id) + 1, 0, nid);
+  state.tasks.push({ id: nid, kind: 'once', date: to, title: t.title, notes: t.notes, time: t.time, notify: t.notify, notifyTime: t.notifyTime });
+  state.order[d] = ids;
+  save(); render();
   const row = document.querySelector('.task[data-key="' + nid + '|' + to + '"]');
   if (row) { row.scrollIntoView({ block: 'nearest' }); row.classList.add('flash'); }
-  toast('duplicada al ' + DN[isoDow(to)] + ' ' + fmtShort(to) + '. Arrástrala si la quieres otro día');
+  toast('duplicada');
 }
 
 $('tabs').addEventListener('click', e => {
   const b = e.target.closest('[data-tab]'); if (!b) return;
   tab = b.dataset.tab; render(); $('main').scrollTop = 0;
 });
-$('prev').onclick = () => { weekStart = addDays(weekStart, -7); render(); $('main').scrollTop = 0; };
-$('next').onclick = () => { weekStart = addDays(weekStart, 7); render(); $('main').scrollTop = 0; };
-$('today').onclick = () => { tab = 'week'; weekStart = mondayOf(todayStr()); render.scrollToday = true; render(); };
+// Cambio de semana con un deslizamiento corto para que se note que has pasado de página
+function changeWeek(to) {
+  const dir = to > weekStart ? 1 : to < weekStart ? -1 : 0;
+  weekStart = to; render();
+  if (!drag) $('main').scrollTop = 0;
+  if (!dir || matchMedia('(prefers-reduced-motion: reduce)').matches || !$('main').animate) return;
+  $('main').animate([{ transform: 'translateX(' + dir * 35 + '%)', opacity: 0 }, { transform: 'none', opacity: 1 }],
+    { duration: 220, easing: 'cubic-bezier(.2,.7,.3,1)' });
+}
+$('prev').onclick = () => changeWeek(addDays(weekStart, -7));
+$('next').onclick = () => changeWeek(addDays(weekStart, 7));
+$('today').onclick = () => {
+  const to = mondayOf(todayStr());
+  if (tab !== 'week' || to === weekStart) { tab = 'week'; weekStart = to; render.scrollToday = true; return render(); }
+  tab = 'week'; render.scrollToday = true; changeWeek(to);
+};
 $('addBtn').onclick = () => {
   const today = todayStr();
   const d = tab === 'week' ? (weekStart === mondayOf(today) ? today : weekStart) : today;
@@ -722,13 +833,13 @@ const LONG_MS = 380;
 
 function pressStart(row, x, y) {
   pressCancel(); dragEnd();
-  press = { row, x, y, timer: setTimeout(() => { row.classList.remove('pressing'); startDrag(row, y); }, LONG_MS) };
+  press = { row, x, y, timer: setTimeout(() => { row.classList.remove('pressing'); startDrag(row, y, x); }, LONG_MS) };
   row.classList.add('pressing');
 }
 function pressCancel() {
   if (press) { clearTimeout(press.timer); press.row.classList.remove('pressing'); press = null; }
 }
-function startDrag(row, y) {
+function startDrag(row, y, x) {
   press = null; closeMenu();
   const r = row.getBoundingClientRect(), ph = document.createElement('div');
   ph.className = 'task-ph'; ph.style.height = r.height + 'px';
@@ -736,7 +847,7 @@ function startDrag(row, y) {
   Object.assign(row.style, { left: r.left + 'px', top: r.top + 'px', width: r.width + 'px' });
   row.classList.add('dragging');
   document.body.append(row);
-  drag = { row, ph, key: row.dataset.key, y, dy: y - r.top };
+  drag = { row, ph, key: row.dataset.key, x, y, y0: y, edgeSince: 0, edge: null, moved: false, dy: y - r.top };
   markDropDay();
   try { navigator.vibrate && navigator.vibrate(25); } catch (e) {}
   autoScroll();
@@ -745,9 +856,10 @@ function dayAt(y) {
   const days = [...$('main').querySelectorAll('.day')];
   return days.find(d => y < d.getBoundingClientRect().bottom) || days[days.length - 1];
 }
-function dragMove(y) {
+function dragMove(y, x) {
   if (!drag) return;
-  drag.y = y;
+  drag.y = y; if (x !== undefined) drag.x = x;
+  if (Math.abs(y - drag.y0) > 10) drag.moved = true;
   drag.row.style.top = (y - drag.dy) + 'px';
   const day = dayAt(y);
   const before = [...day.querySelectorAll('.task')].find(r => { const b = r.getBoundingClientRect(); return y < b.top + b.height / 2; }) || null;
@@ -775,14 +887,44 @@ function autoScroll() {
   const main = $('main'), r = main.getBoundingClientRect(), edge = 60;
   const v = drag.y < r.top + edge ? -10 : drag.y > r.bottom - edge ? 10 : 0;
   if (v) { main.scrollTop += v; dragMove(drag.y); }
+  edgeWeek();
   requestAnimationFrame(autoScroll);
+}
+// Arrastrando, si dejas el dedo en el borde derecho/izquierdo pasa a la semana siguiente/anterior
+const EDGE = 36, EDGE_MS = 550;
+function edgeWeek() {
+  const side = tab !== 'week' ? null : drag.x > innerWidth - EDGE ? 1 : drag.x < EDGE ? -1 : null;
+  let hint = document.querySelector('.edge-hint');
+  if (side !== drag.edge) {
+    drag.edge = side; drag.edgeSince = Date.now();
+    if (hint) hint.remove();
+    if (side) { hint = document.createElement('div'); hint.className = 'edge-hint'; hint.style[side > 0 ? 'right' : 'left'] = 0; document.body.append(hint); }
+  }
+  if (side && Date.now() - drag.edgeSince > EDGE_MS) {
+    drag.moved = true; drag.edgeSince = Date.now() + 350; // si sigues en el borde, pasa otra semana un poco después
+    changeWeek(addDays(weekStart, 7 * side));
+    // Al redibujar, la tarea que arrastras vuelve a salir en su día: se quita, la tienes en el dedo
+    $('main').querySelectorAll('.task').forEach(r => { if (r.dataset.key === drag.key) r.remove(); });
+    try { navigator.vibrate && navigator.vibrate(15); } catch (e) {}
+    dragMove(drag.y);
+  }
 }
 function dragEnd() {
   if (!drag) return;
-  const { row, ph, key } = drag;
+  const eh = document.querySelector('.edge-hint'); if (eh) eh.remove();
+  const { row, ph, key, moved } = drag;
+  // Mantener pulsado sin mover = toque lento: la tarea vuelve a su sitio y se abre el menú
+  if (!moved) {
+    drag = null;
+    ph.replaceWith(row); row.classList.remove('dragging');
+    Object.assign(row.style, { left: '', top: '', width: '' });
+    $('main').querySelectorAll('.day.drop').forEach(d => d.classList.remove('drop'));
+    openMenu(key, row); menuOpenedAt = Date.now();
+    return;
+  }
   drag = null; dragEndedAt = Date.now();
   const day = ph.closest('.day');
-  const keys = [...day.querySelectorAll('.task, .task-ph')].map(el => el === ph ? key : el.dataset.key);
+  const keys = [...day.querySelectorAll('.task, .task-ph')].filter(el => el === ph || el.dataset.key !== key).map(el => el === ph ? key : el.dataset.key);
   ph.remove(); row.remove();
   moveTask(key, day.dataset.date, keys);
 }
@@ -796,6 +938,7 @@ function moveTask(key, to, keys) {
   if (from !== to) toast('movida al ' + DN[isoDow(to)] + ' ' + fmtShort(to));
 }
 function setDayOrder(d, ids) {
+  ids = [...new Set(ids)];
   state.order[d] = ids;
   // Las fijas recuerdan este orden para los mismos días de semana que no hayas tocado
   const fixed = ids.filter(id => { const t = state.tasks.find(x => x.id === id); return t && t.kind === 'repeat'; });
@@ -812,7 +955,7 @@ function changeDay(id, from, to) {
 function detachOccurrence(id, occ, date, fields) {
   const t = state.tasks.find(x => x.id === id), nid = uid();
   state.skip[id + '|' + occ] = 1;
-  state.tasks.push(Object.assign({ id: nid, kind: 'once', date, title: t.title, notes: t.notes, time: t.time }, fields));
+  state.tasks.push(Object.assign({ id: nid, kind: 'once', date, title: t.title, notes: t.notes, time: t.time, notify: t.notify, notifyTime: t.notifyTime }, fields));
   moveDone(id + '|' + occ, nid + '|' + date);
   return nid;
 }
@@ -829,7 +972,7 @@ mainEl.addEventListener('touchstart', e => {
 // En document y no en #main: al despegarse, la tarea sale de #main y los toques siguen yendo a ella
 document.addEventListener('touchmove', e => {
   const t = e.touches[0];
-  if (drag) { e.preventDefault(); dragMove(t.clientY); return; }
+  if (drag) { e.preventDefault(); dragMove(t.clientY, t.clientX); return; }
   if (press && Math.hypot(t.clientX - press.x, t.clientY - press.y) > 10) pressCancel();
 }, { passive: false });
 document.addEventListener('touchend', () => { pressCancel(); dragEnd(); });
@@ -840,7 +983,7 @@ mainEl.addEventListener('mousedown', e => {
   const row = e.target.closest('.task'); if (row) pressStart(row, e.clientX, e.clientY);
 });
 window.addEventListener('mousemove', e => {
-  if (drag) return dragMove(e.clientY);
+  if (drag) return dragMove(e.clientY, e.clientX);
   if (press && Math.hypot(e.clientX - press.x, e.clientY - press.y) > 10) pressCancel();
 });
 window.addEventListener('mouseup', () => { pressCancel(); dragEnd(); });
@@ -871,7 +1014,7 @@ window.handleBack = () => {
 document.addEventListener('visibilitychange', () => { if (!document.hidden && !ed) render(); });
 try { const mq = matchMedia('(prefers-color-scheme: dark)'); mq.addEventListener ? mq.addEventListener('change', applyTheme) : mq.addListener(applyTheme); } catch (e) {}
 
-load(); applyTheme(); render.scrollToday = true; render();
+load(); applyTheme(); render.scrollToday = true; render(); scheduleAlarms();
 </script>
 </body>
 </html>
