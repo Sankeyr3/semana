@@ -31,6 +31,7 @@ public class MainActivity extends Activity {
         setContentView(web);
         Alarms.channel(this);
         web.loadUrl("file:///android_asset/index.html");
+        Updater.check(this);
     }
 
     @Override
