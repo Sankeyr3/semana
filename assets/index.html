@@ -128,6 +128,9 @@ main { flex: 1; overflow-y: auto; padding: 4px 16px 90px; }
 
 /* Lista de recurrentes */
 .sec-h { color: var(--muted); padding: 14px 0 6px; }
+.pend { padding: 12px 0 10px; border-bottom: 1px dashed var(--line); }
+.pend .day-h .dn { color: var(--warn); }
+.task .pd { color: var(--muted); font-size: 12px; margin-left: 6px; }
 .rule { padding: 10px 0; border-bottom: 1px dashed var(--line); cursor: pointer; }
 .rule .ttl { font-weight: 700; overflow-wrap: anywhere; }
 .rule .sch { color: var(--muted); font-size: 12px; }
@@ -310,6 +313,8 @@ function occursOn(t, d) {
   const weeks = Math.round(daysBetween(mondayOf(t.start), mondayOf(d)) / 7);
   return weeks % (t.every || 1) === 0;
 }
+// Pendientes: puntuales marcadas "queda pendiente" de días pasados que aún no has hecho
+const isPend = (t, d) => t.kind === 'once' && t.pending && d < todayStr() && !state.done[t.id + '|' + d] && !state.failed[t.id + '|' + d];
 const byTime = (a, b) => (a.time || '99') < (b.time || '99') ? -1 : (a.time || '99') > (b.time || '99') ? 1 : a.title.localeCompare(b.title);
 // Orden manual: el del propio día si lo has movido; si no, el último orden que diste a las fijas
 // de ese día de la semana. Lo que no aparezca en ese orden se coloca por hora.
@@ -442,6 +447,12 @@ function renderWeek() {
   $('weeklbl').innerHTML = 'semana ' + isoWeek(weekStart) + (thisWeek ? ' · actual' : '') +
     '<small>' + fmtShort(weekStart) + ' – ' + fmtShort(end) + ' ' + fromStr(end).getFullYear() + '</small>';
   let html = '', total = 0, doneN = 0, failedN = 0;
+  const pend = state.tasks.filter(t => isPend(t, t.date)).sort((a, b) => a.date < b.date ? -1 : a.date > b.date ? 1 : byTime(a, b));
+  if (pend.length) html += '<section class="pend"><div class="day-h"><span class="dn">pendientes</span><span class="cnt">' + pend.length + '</span></div>' +
+    pend.map(t => '<div class="task" data-key="' + t.id + '|' + t.date + '">' +
+      '<button class="chk" data-chk="' + t.id + '|' + t.date + '" aria-label="Marcar hecha"></button>' +
+      '<div class="body" data-open="' + t.id + '|' + t.date + '"><span class="ttl">' + esc(t.title) + '</span><span class="pd">' + fmtShort(t.date) + '</span>' +
+      (t.notes ? '<div class="note">' + esc(t.notes) + '</div>' : '') + '</div></div>').join('') + '</section>';
   for (let i = 0; i < 7; i++) {
     const d = addDays(weekStart, i);
     const list = tasksOn(d);
@@ -453,7 +464,7 @@ function renderWeek() {
       '<button class="b mut add" data-add="' + d + '" aria-label="Añadir tarea el ' + fmtShort(d) + '">+</button></div>';
     if (!list.length) html += '<div class="empty-day">libre</div>';
     for (const t of list) {
-      const done = !!state.done[t.id + '|' + d], failed = !done && (!!state.failed[t.id + '|' + d] || d < today);
+      const done = !!state.done[t.id + '|' + d], failed = !done && (!!state.failed[t.id + '|' + d] || (d < today && !t.pending));
       if (failed) failedN++;
       html += '<div class="task' + (done ? ' done' : '') + (failed ? ' failed' : '') + '" data-key="' + t.id + '|' + d + '">' +
         '<button class="chk" data-chk="' + t.id + '|' + d + '" aria-label="Marcar hecha">' + (done ? '✓' : failed ? '✕' : '') + '</button>' +
@@ -606,6 +617,7 @@ function drawEditor() {
       '<div class="field"><label for="fStart">desde</label><input type="date" id="fStart" value="' + esc(f.start) + '"></div>' +
       '<div class="field"><label for="fEnd">hasta (opcional)</label><input type="date" id="fEnd" value="' + esc(f.end || '') + '"></div></div>';
   }
+  if (!isRep) h += '<div class="field"><span class="lab">si no se hace</span><div class="chips"><button class="b' + (f.pending ? ' on' : '') + '" data-pending="1">' + (f.pending ? '✓ queda pendiente' : 'queda pendiente') + '</button></div></div>';
   h += '<div class="row"><div class="field"><span class="lab">notificación</span><div class="chips"><button class="b' + (f.notify ? ' on' : '') + '" data-notify="1">' + (f.notify ? '✓ activada' : 'activar') + '</button></div></div>';
   if (f.notify) h += '<div class="field"><label for="fNotifyTime">hora del aviso</label><input type="time" id="fNotifyTime" value="' + esc(f.notifyTime || '') + '"></div>';
   h += '</div>';
@@ -650,6 +662,7 @@ function saveEditor() {
   if (f.kind === 'once') {
     if (!f.date) return err.textContent = 'Elige el día.';
     task = Object.assign({ kind: 'once', date: f.date }, clean);
+    if (f.pending) task.pending = true;
   } else {
     if (!f.days.length) return err.textContent = 'Marca al menos un día de la semana.';
     if (!f.start) return err.textContent = 'Elige desde cuándo empieza.';
@@ -727,6 +740,7 @@ $('sheet').addEventListener('click', e => {
     if (ed.f.kind === 'repeat' && !ed.id) { ed.f.start = ed.f.date; ed.f.days = [isoDow(ed.f.date)]; }
     return drawEditor();
   }
+  if (b.dataset.pending) { readForm(); ed.f.pending = !ed.f.pending; return drawEditor(); }
   if (b.dataset.notify) {
     readForm(); ed.f.notify = !ed.f.notify;
     if (ed.f.notify && !ed.f.notifyTime) ed.f.notifyTime = ed.f.time || '';
@@ -764,7 +778,8 @@ function openMenu(key, anchor) {
   // "no hecha" a mano; en días pasados sin marcar ya lo es sola, así que no hace falta la opción
   const fb = $('menu').querySelector('[data-menu=fail]'), past = key.split('|')[1] < todayStr();
   fb.textContent = state.failed[key] ? 'quitar "no hecha"' : 'marcar como no hecha';
-  fb.hidden = !state.failed[key] && past && !state.done[key];
+  const mt = state.tasks.find(x => x.id === key.split('|')[0]);
+  fb.hidden = !state.failed[key] && past && !state.done[key] && !(mt && mt.pending);
   const db = $('menu').querySelector('[data-menu=del]');
   db.classList.remove('on'); delete db.dataset.confirm; db.textContent = 'borrar';
   const m = $('menu'), row = anchor.closest('.task'), r = row.getBoundingClientRect();
@@ -818,7 +833,7 @@ function duplicateTask(id, d) {
   const t = state.tasks.find(x => x.id === id), to = d, nid = uid();
   const ids = tasksOn(d).map(x => x.id);
   ids.splice(ids.indexOf(id) + 1, 0, nid);
-  state.tasks.push({ id: nid, kind: 'once', date: to, title: t.title, notes: t.notes, time: t.time, notify: t.notify, notifyTime: t.notifyTime });
+  state.tasks.push(Object.assign({ id: nid, kind: 'once', date: to, title: t.title, notes: t.notes, time: t.time, notify: t.notify, notifyTime: t.notifyTime }, t.pending ? { pending: true } : {}));
   state.order[d] = ids;
   save(); render();
   const row = document.querySelector('.task[data-key="' + nid + '|' + to + '"]');
