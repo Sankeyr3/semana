@@ -190,10 +190,13 @@ textarea { min-height: 70px; resize: vertical; }
 @keyframes flash { 0%, 60% { background: var(--soft); outline: 1px solid var(--accent); } }
 @media (prefers-reduced-motion: reduce) { .task.flash { animation: none; } }
 .toast {
-  position: fixed; left: 50%; top: 14px; transform: translateX(-50%);
+  position: fixed; left: 50%; top: 14px; transform: translate(-50%, -12px); opacity: 0;
   background: var(--hit); color: var(--hit-fg); padding: 6px 12px; z-index: 40;
-  max-width: calc(100% - 32px);
+  max-width: calc(100% - 32px); pointer-events: none;
+  transition: transform .22s cubic-bezier(.25,.8,.3,1), opacity .22s ease;
 }
+.toast.in { transform: translate(-50%, 0); opacity: 1; }
+@media (prefers-reduced-motion: reduce) { .toast { transition: none; } }
 </style>
 </head>
 <body>
@@ -346,8 +349,12 @@ let tab = 'week';
 let weekStart = mondayOf(todayStr());
 
 function toast(msg) {
-  const el = $('toast'); el.textContent = msg; el.hidden = false;
-  clearTimeout(toast.t); toast.t = setTimeout(() => el.hidden = true, 1500 + msg.length * 25);
+  // Justo debajo de la cabecera, para no tapar sus botones; entra bajando y se va desvaneciéndose
+  const el = $('toast'); el.textContent = msg;
+  el.style.top = (document.querySelector('header.top').getBoundingClientRect().bottom + 8) + 'px';
+  clearTimeout(toast.t); clearTimeout(toast.h);
+  el.hidden = false; void el.offsetWidth; el.classList.add('in');
+  toast.t = setTimeout(() => { el.classList.remove('in'); toast.h = setTimeout(() => el.hidden = true, 250); }, 1500 + msg.length * 25);
 }
 const THEMES = [
   { k: 'light', l: 'claro', bg: '#ffffff', fg: '#000000', ac: '#000000' },
