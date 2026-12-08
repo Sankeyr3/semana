@@ -84,9 +84,11 @@ main { flex: 1; overflow-y: auto; padding: 4px 16px 90px; }
 .day-h .dd { color: var(--muted); }
 .day-h .cnt { color: var(--muted); margin-left: auto; font-variant-numeric: tabular-nums; }
 .day.today .day-h .dn { background: var(--accent); color: var(--accent-fg); padding: 0 4px; }
-.day.past .day-h, .day.past .empty-day, .day.past .task.done, .day.past .task.failed { opacity: .62; }
+.day.past .day-h, .day.past .empty-day, .day.past .task.done, .day.past .task.failed, .day.past .task.pend { opacity: .62; }
+/* Pendiente sin hacer de un día pasado: amarilla con una diagonal, entre hecha y no hecha */
+.task.pend .chk { border-color: #e8b400; background: linear-gradient(to top right, transparent calc(50% - 1.5px), #ffffff calc(50% - 1.5px), #ffffff calc(50% + 1.5px), transparent calc(50% + 1.5px)), #e8b400; }
 /* No hecha: igual que hecha (apagada) pero sin tachar y con la casilla en rojo */
-.task.failed .ttl { color: var(--muted); }
+.task.failed .ttl, .task.pend .ttl { color: var(--muted); }
 .task.failed .chk { background: var(--warn); border-color: var(--warn); color: #ffffff; }
 .day-h .add { margin-left: 4px; padding: 0 8px; }
 
@@ -469,8 +471,9 @@ function renderWeek() {
     if (!list.length) html += '<div class="empty-day">libre</div>';
     for (const t of list) {
       const done = !!state.done[t.id + '|' + d], failed = !done && (!!state.failed[t.id + '|' + d] || (d < today && !t.pending));
+      const pend = !done && !failed && t.pending && d < today;
       if (failed) failedN++;
-      html += '<div class="task' + (done ? ' done' : '') + (failed ? ' failed' : '') + '" data-key="' + t.id + '|' + d + '">' +
+      html += '<div class="task' + (done ? ' done' : '') + (failed ? ' failed' : '') + (pend ? ' pend' : '') + '" data-key="' + t.id + '|' + d + '">' +
         '<button class="chk" data-chk="' + t.id + '|' + d + '" aria-label="Marcar hecha">' + (done ? '✓' : failed ? '✕' : '') + '</button>' +
         '<div class="body" data-open="' + t.id + '|' + d + '">' +
         (t.time ? '<span class="t">' + esc(t.time) + '</span>' : '') +
