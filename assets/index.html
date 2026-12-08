@@ -39,7 +39,8 @@
 }
 [hidden] { display: none !important; }
 * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
-html, body { height: 100%; }
+html, body { height: 100%; overflow-x: hidden; }
+.page-ghost { position: fixed; overflow: hidden; pointer-events: none; z-index: 5; background: var(--bg); }
 body {
   transition: background-color .2s, color .2s;
   background: var(--bg); color: var(--fg);
@@ -117,7 +118,7 @@ main { flex: 1; overflow-y: auto; padding: 4px 16px 90px; }
 .empty-day { color: var(--muted); padding: 2px 0; }
 
 .fab {
-  position: fixed; left: 0; right: 0; bottom: 0; padding: 10px 16px 14px;
+  position: fixed; left: 0; right: 0; bottom: 0; padding: 10px 16px 14px; z-index: 10;
   background: var(--bg); border-top: 1px dashed var(--line);
   display: flex; justify-content: space-between; align-items: center;
 }
@@ -656,7 +657,14 @@ function saveEditor() {
     task = Object.assign({ kind: 'repeat', days: f.days.slice().sort(), every: f.every || 1, start: f.start, end: f.end || '' }, clean);
   }
   if (ed.id) {
-    const i = state.tasks.findIndex(x => x.id === ed.id), old = state.tasks[i];
+    const i = state.tasks.findIndex(x => x.id === ed.id), old = state.tasks[i], today = todayStr();
+    if (old.kind === 'repeat' && task.kind === 'repeat' && old.start < today && !(old.end && old.end < today) &&
+        (old.days.join() !== task.days.join() || (old.every || 1) !== task.every)) {
+      // Cambio de días en una fija con historial: las semanas pasadas se quedan como estaban
+      // y desde hoy sigue una fija nueva con los días nuevos
+      splitSeries(old, task, task.start > today ? task.start : today);
+      save(); closeEditor(); render(); return toast('cambiada desde hoy; las semanas anteriores se quedan igual');
+    }
     if (old.kind === 'once' && task.kind === 'once') moveDone(ed.id + '|' + old.date, ed.id + '|' + task.date);
     task.id = ed.id; state.tasks[i] = task;
   } else {
@@ -664,6 +672,25 @@ function saveEditor() {
   }
   save(); const wasNew = !ed.id; closeEditor(); render();
   toast(wasNew ? 'añadida' : 'guardada');
+}
+
+// Corta la fija "old" el día antes de "from" y crea "task" desde "from" con su propio id;
+// lo marcado de "from" en adelante (hecha, no hecha, quitada, orden) pasa a la nueva
+function splitSeries(old, task, from) {
+  const nid = uid(), prevEnd = old.end;
+  old.end = addDays(from, -1);
+  Object.assign(task, { id: nid, start: from });
+  if (prevEnd && !task.end) task.end = prevEnd;
+  state.tasks.push(task);
+  for (const m of [state.done, state.failed, state.skip]) for (const k of Object.keys(m)) {
+    const [id, d] = k.split('|');
+    if (id === old.id && d >= from) { m[nid + '|' + d] = m[k]; delete m[k]; }
+  }
+  for (const d of Object.keys(state.order || {})) if (d >= from) state.order[d] = state.order[d].map(x => x === old.id ? nid : x);
+  for (const w of Object.keys(state.orderDow || {})) {
+    const a = state.orderDow[w], j = a.indexOf(old.id);
+    if (j >= 0) a.splice(j + 1, 0, nid);
+  }
 }
 
 function deleteTask() {
@@ -804,13 +831,29 @@ $('tabs').addEventListener('click', e => {
   tab = b.dataset.tab; render(); $('main').scrollTop = 0;
 });
 // Cambio de semana con un deslizamiento corto para que se note que has pasado de página
+// Pasar página de verdad: una copia de la semana actual sale por un lado mientras la nueva entra por el otro
 function changeWeek(to) {
-  const dir = to > weekStart ? 1 : to < weekStart ? -1 : 0;
+  const dir = to > weekStart ? 1 : to < weekStart ? -1 : 0, m = $('main');
+  const anim = dir && tab === 'week' && m.animate && !matchMedia('(prefers-reduced-motion: reduce)').matches;
+  let ghost = null;
+  if (anim) {
+    document.querySelectorAll('.page-ghost').forEach(g => g.remove());
+    m.getAnimations().forEach(a => a.finish());
+    const r = m.getBoundingClientRect(), cs = getComputedStyle(m), inner = document.createElement('div');
+    ghost = document.createElement('div'); ghost.className = 'page-ghost';
+    Object.assign(ghost.style, { left: r.left + 'px', top: r.top + 'px', width: r.width + 'px', height: r.height + 'px' });
+    inner.style.padding = cs.padding; inner.style.transform = 'translateY(' + -m.scrollTop + 'px)';
+    inner.innerHTML = m.innerHTML;
+    inner.querySelectorAll('.task-ph').forEach(e => e.remove());
+    inner.querySelectorAll('.menu-on, .pressing, .drop').forEach(e => e.classList.remove('menu-on', 'pressing', 'drop'));
+    ghost.append(inner); document.body.append(ghost);
+  }
   weekStart = to; render();
-  if (!drag) $('main').scrollTop = 0;
-  if (!dir || matchMedia('(prefers-reduced-motion: reduce)').matches || !$('main').animate) return;
-  $('main').animate([{ transform: 'translateX(' + dir * 35 + '%)', opacity: 0 }, { transform: 'none', opacity: 1 }],
-    { duration: 220, easing: 'cubic-bezier(.2,.7,.3,1)' });
+  m.scrollTop = 0; // siempre arriba, con el lunes a la vista (también arrastrando)
+  if (!anim) return;
+  const opt = { duration: 300, easing: 'cubic-bezier(.25,.8,.3,1)' };
+  ghost.animate([{ transform: 'none' }, { transform: 'translateX(' + -dir * 100 + '%)' }], opt).onfinish = () => ghost.remove();
+  m.animate([{ transform: 'translateX(' + dir * 100 + '%)' }, { transform: 'none' }], opt);
 }
 $('prev').onclick = () => changeWeek(addDays(weekStart, -7));
 $('next').onclick = () => changeWeek(addDays(weekStart, 7));
