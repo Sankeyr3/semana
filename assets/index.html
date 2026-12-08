@@ -478,7 +478,8 @@ function renderWeek() {
   $('main').innerHTML = html;
   $('hint').textContent = total ? doneN + '/' + total + ' hechas' + (failedN ? ' · ' + failedN + ' sin hacer' : '') : '';
   if (thisWeek) {
-    const el = document.querySelector('.day.today');
+    // Con pendientes se abre arriba, para verlas; si no, en el día de hoy
+    const el = document.querySelector('#main .pend') || document.querySelector('.day.today');
     if (el && render.scrollToday) { el.scrollIntoView({ block: 'start' }); render.scrollToday = false; }
   }
 }
