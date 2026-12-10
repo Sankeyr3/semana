@@ -134,6 +134,7 @@ main { flex: 1; overflow-y: auto; padding: 4px 16px 90px; }
 /* Lista de recurrentes */
 .sec-h { color: var(--muted); padding: 14px 0 6px; }
 .task .pd { color: var(--muted); font-size: 12px; margin-left: 6px; }
+.task .dl { color: var(--warn); font-size: 12px; font-weight: 700; white-space: nowrap; padding-top: 2px; font-variant-numeric: tabular-nums; }
 .rule { padding: 10px 0; border-bottom: 1px dashed var(--line); cursor: pointer; }
 .rule .ttl { font-weight: 700; overflow-wrap: anywhere; }
 .rule .sch { color: var(--muted); font-size: 12px; }
@@ -321,7 +322,9 @@ function occursOn(t, d) {
   return weeks % (t.every || 1) === 0;
 }
 // Pendientes: puntuales marcadas "queda pendiente" de días pasados que aún no has hecho
-const isPend = (t, d) => t.kind === 'once' && t.pending && d < todayStr() && !state.done[t.id + '|' + d] && !state.failed[t.id + '|' + d];
+const isPend = (t, d) => t.kind === 'once' && t.pending && (!d || d < todayStr()) && !state.done[t.id + '|' + d] && !state.failed[t.id + '|' + d];
+// Fecha límite en rojo a la derecha de la tarea
+const dlHtml = t => t.deadline ? '<span class="dl">' + fmtShort(t.deadline) + '</span>' : '';
 const byTime = (a, b) => (a.time || '99') < (b.time || '99') ? -1 : (a.time || '99') > (b.time || '99') ? 1 : a.title.localeCompare(b.title);
 // Orden manual: el del propio día si lo has movido; si no, el último orden que diste a las fijas
 // de ese día de la semana. Lo que no aparezca en ese orden se coloca por hora.
@@ -448,6 +451,7 @@ function render() {
   $('weekbar').hidden = tab !== 'week';
   $('fab').hidden = tab === 'settings';
   $('pendTab').textContent = 'pendientes (' + pendList().length + ')';
+  $('addBtn').textContent = tab === 'pend' ? '+ tarea pendiente' : '+ tarea';
   if (tab === 'week') renderWeek();
   else if (tab === 'pend') renderPend();
   else if (tab === 'rules') renderRules();
@@ -479,7 +483,7 @@ function renderWeek() {
         '<div class="body" data-open="' + t.id + '|' + d + '">' +
         (t.time ? '<span class="t">' + esc(t.time) + '</span>' : '') +
         '<span class="ttl">' + esc(t.title) + '</span>' + (t.kind === 'repeat' ? '<span class="rep" title="Fija">↻</span>' : '') +
-        (t.notes ? '<div class="note">' + esc(t.notes) + '</div>' : '') + '</div></div>';
+        (t.notes ? '<div class="note">' + esc(t.notes) + '</div>' : '') + '</div>' + dlHtml(t) + '</div>';
     }
     html += '</section>';
   }
@@ -491,14 +495,16 @@ function renderWeek() {
   }
 }
 
-const pendList = () => state.tasks.filter(t => isPend(t, t.date)).sort((a, b) => a.date < b.date ? -1 : a.date > b.date ? 1 : byTime(a, b));
+// Primero las que tienen fecha límite (la más cercana arriba), luego por día; las que no tienen día, al final
+const pendKey = t => (t.deadline || '9999') + (t.date || '9999');
+const pendList = () => state.tasks.filter(t => isPend(t, t.date)).sort((a, b) => pendKey(a) < pendKey(b) ? -1 : pendKey(a) > pendKey(b) ? 1 : byTime(a, b));
 function renderPend() {
   const list = pendList();
   $('main').innerHTML = list.length ? list.map(t => '<div class="task" data-key="' + t.id + '|' + t.date + '">' +
     '<button class="chk" data-chk="' + t.id + '|' + t.date + '" aria-label="Marcar hecha"></button>' +
     '<div class="body" data-open="' + t.id + '|' + t.date + '">' + (t.time ? '<span class="t">' + esc(t.time) + '</span>' : '') +
-    '<span class="ttl">' + esc(t.title) + '</span><span class="pd">' + fmtShort(t.date) + '</span>' +
-    (t.notes ? '<div class="note">' + esc(t.notes) + '</div>' : '') + '</div></div>').join('') : '<div class="empty">nada pendiente</div>';
+    '<span class="ttl">' + esc(t.title) + '</span>' + (t.date ? '<span class="pd">' + fmtShort(t.date) + '</span>' : '') +
+    (t.notes ? '<div class="note">' + esc(t.notes) + '</div>' : '') + '</div>' + dlHtml(t) + '</div>').join('') : '<div class="empty">nada pendiente</div>';
   $('hint').textContent = '';
 }
 
@@ -596,12 +602,14 @@ function openEditor(opts) {
   const t = opts.id ? state.tasks.find(x => x.id === opts.id) : null;
   const base = opts.date || todayStr();
   const f = t ? JSON.parse(JSON.stringify(t)) : {
-    title: '', notes: '', time: '', kind: opts.kind || 'once', date: base,
+    title: '', notes: '', time: '', kind: opts.kind || 'once', date: opts.undated ? '' : base,
     days: [isoDow(base)], every: 1, start: base, end: ''
   };
-  if (!f.date) f.date = opts.date || todayStr();
-  if (!f.days) f.days = [isoDow(f.date)];
-  if (!f.start) f.start = f.date;
+  if (opts.undated) f.pending = true;
+  // Una pendiente sin día se queda sin día
+  if (!f.date && !(f.kind === 'once' && f.pending && f.date === '')) f.date = opts.date || todayStr();
+  if (!f.days) f.days = [isoDow(f.date || base)];
+  if (!f.start) f.start = f.date || base;
   if (f.notify && !f.notifyTime) f.notifyTime = f.time || '';
   ed = { id: t ? t.id : null, occ: opts.date || null, scope: 'series', confirmDel: false, f };
   drawEditor();
@@ -627,6 +635,7 @@ function drawEditor() {
   h += '<div class="row"><div class="field"><label for="fTime">hora (opcional)</label><input type="time" id="fTime" value="' + esc(f.time) + '"></div>';
   if (!isRep || (repOcc && ed.scope === 'one')) {
     h += '<div class="field"><label for="fDate">día</label><input type="date" id="fDate" value="' + esc(repOcc && ed.scope === 'one' ? (ed.oneDate || ed.occ) : f.date) + '"></div></div>';
+    if (!repOcc || ed.scope !== 'one') h += '<div class="field"><label for="fDeadline">fecha límite (opcional)</label><input type="date" id="fDeadline" value="' + esc(f.deadline || '') + '"></div>';
   } else {
     h += '</div>';
     h += '<div class="field"><span class="lab">qué días</span><div class="chips">' +
@@ -656,6 +665,7 @@ function readForm() {
   if (v('fTime') !== undefined) f.time = v('fTime');
   if (v('fNotifyTime') !== undefined) f.notifyTime = v('fNotifyTime');
   if (v('fNotes') !== undefined) f.notes = v('fNotes').trim();
+  if (v('fDeadline') !== undefined) f.deadline = v('fDeadline');
   if (v('fDate') !== undefined) { if (ed.scope === 'one' && f.kind === 'repeat') ed.oneDate = v('fDate'); else f.date = v('fDate'); }
   if (v('fEvery') !== undefined) f.every = Number(v('fEvery'));
   if (v('fStart') !== undefined) f.start = v('fStart');
@@ -679,9 +689,10 @@ function saveEditor() {
   }
   let task;
   if (f.kind === 'once') {
-    if (!f.date) return err.textContent = 'Elige el día.';
-    task = Object.assign({ kind: 'once', date: f.date }, clean);
+    if (!f.date && !f.pending) return err.textContent = 'Elige el día (o márcala como pendiente).';
+    task = Object.assign({ kind: 'once', date: f.date || '' }, clean);
     if (f.pending) task.pending = true;
+    if (f.deadline) task.deadline = f.deadline;
   } else {
     if (!f.days.length) return err.textContent = 'Marca al menos un día de la semana.';
     if (!f.start) return err.textContent = 'Elige desde cuándo empieza.';
@@ -852,8 +863,8 @@ function duplicateTask(id, d) {
   const t = state.tasks.find(x => x.id === id), to = d, nid = uid();
   const ids = tasksOn(d).map(x => x.id);
   ids.splice(ids.indexOf(id) + 1, 0, nid);
-  state.tasks.push(Object.assign({ id: nid, kind: 'once', date: to, title: t.title, notes: t.notes, time: t.time, notify: t.notify, notifyTime: t.notifyTime }, t.pending ? { pending: true } : {}));
-  state.order[d] = ids;
+  state.tasks.push(Object.assign({ id: nid, kind: 'once', date: to, title: t.title, notes: t.notes, time: t.time, notify: t.notify, notifyTime: t.notifyTime }, t.pending ? { pending: true } : {}, t.deadline ? { deadline: t.deadline } : {}));
+  if (d) state.order[d] = ids;
   save(); render();
   const row = document.querySelector('.task[data-key="' + nid + '|' + to + '"]');
   if (row) { row.scrollIntoView({ block: 'nearest' }); row.classList.add('flash'); }
@@ -899,7 +910,7 @@ $('today').onclick = () => {
 $('addBtn').onclick = () => {
   const today = todayStr();
   const d = tab === 'week' ? (weekStart === mondayOf(today) ? today : weekStart) : today;
-  openEditor({ date: d, kind: tab === 'rules' ? 'repeat' : 'once' });
+  openEditor({ date: d, kind: tab === 'rules' ? 'repeat' : 'once', undated: tab === 'pend' });
 };
 
 // ---------- Mantener pulsado y arrastrar: cambiar el orden o el día ----------
