@@ -450,7 +450,7 @@ function render() {
   document.querySelectorAll('#tabs .b').forEach(b => b.classList.toggle('on', b.dataset.tab === tab));
   $('weekbar').hidden = tab !== 'week';
   $('fab').hidden = tab === 'settings';
-  $('pendTab').textContent = 'pendientes (' + pendList().length + ')';
+  $('pendTab').textContent = 'pendientes (' + state.tasks.filter(t => isPend(t, t.date)).length + ')';
   $('addBtn').textContent = tab === 'pend' ? '+ tarea pendiente' : '+ tarea';
   if (tab === 'week') renderWeek();
   else if (tab === 'pend') renderPend();
@@ -497,11 +497,21 @@ function renderWeek() {
 
 // Primero las que tienen fecha límite (la más cercana arriba), luego por día; las que no tienen día, al final
 const pendKey = t => (t.deadline || '9999') + (t.date || '9999');
-const pendList = () => state.tasks.filter(t => isPend(t, t.date)).sort((a, b) => pendKey(a) < pendKey(b) ? -1 : pendKey(a) > pendKey(b) ? 1 : byTime(a, b));
+// Las que marcas como hechas siguen en la lista (tachadas) hasta medianoche, por si te equivocas
+const doneToday = t => !!state.done[t.id + '|' + t.date] && (state.doneAt || {})[t.id + '|' + t.date] === todayStr();
+const inPend = t => t.kind === 'once' && t.pending && (!t.date || t.date < todayStr()) && (isPend(t, t.date) || doneToday(t));
+// Orden: el que des arrastrando; lo que no esté en él, por fecha límite y día
+function pendList() {
+  const def = state.tasks.filter(inPend).sort((a, b) => pendKey(a) < pendKey(b) ? -1 : pendKey(a) > pendKey(b) ? 1 : byTime(a, b));
+  const ord = state.pendOrder || [];
+  const known = ord.map(id => def.find(t => t.id === id)).filter(Boolean), out = known.slice();
+  def.forEach((t, i) => { if (!known.includes(t)) out.splice(Math.min(i, out.length), 0, t); });
+  return out;
+}
 function renderPend() {
   const list = pendList();
-  $('main').innerHTML = list.length ? list.map(t => '<div class="task" data-key="' + t.id + '|' + t.date + '">' +
-    '<button class="chk" data-chk="' + t.id + '|' + t.date + '" aria-label="Marcar hecha"></button>' +
+  $('main').innerHTML = list.length ? list.map(t => '<div class="task' + (doneToday(t) ? ' done' : '') + '" data-key="' + t.id + '|' + t.date + '">' +
+    '<button class="chk" data-chk="' + t.id + '|' + t.date + '" aria-label="Marcar hecha">' + (doneToday(t) ? '✓' : '') + '</button>' +
     '<div class="body" data-open="' + t.id + '|' + t.date + '">' + (t.time ? '<span class="t">' + esc(t.time) + '</span>' : '') +
     '<span class="ttl">' + esc(t.title) + '</span>' + (t.date ? '<span class="pd">' + fmtShort(t.date) + '</span>' : '') +
     (t.notes ? '<div class="note">' + esc(t.notes) + '</div>' : '') + '</div>' + dlHtml(t) + '</div>').join('') : '<div class="empty">nada pendiente</div>';
@@ -789,7 +799,8 @@ $('main').addEventListener('click', e => {
   const el = e.target.closest('[data-chk],[data-open],[data-add],[data-edit],[data-theme-set]'); if (!el) return;
   if (el.dataset.chk) {
     const k = el.dataset.chk;
-    if (state.done[k]) delete state.done[k]; else { state.done[k] = 1; delete state.failed[k]; }
+    if (!state.doneAt) state.doneAt = {};
+    if (state.done[k]) { delete state.done[k]; delete state.doneAt[k]; } else { state.done[k] = 1; state.doneAt[k] = todayStr(); delete state.failed[k]; }
     save(); return render();
   }
   if (el.dataset.open) return el.dataset.open === menuClosedKey ? null : openMenu(el.dataset.open, el);
@@ -920,7 +931,7 @@ let press = null, drag = null, dragEndedAt = 0;
 const LONG_MS = 380;
 
 function pressStart(row, x, y) {
-  if (tab !== 'week') return;
+  if (tab !== 'week' && tab !== 'pend') return;
   pressCancel(); dragEnd();
   press = { row, x, y, timer: setTimeout(() => { row.classList.remove('pressing'); startDrag(row, y, x); }, LONG_MS) };
   row.classList.add('pressing');
@@ -942,6 +953,7 @@ function startDrag(row, y, x) {
   autoScroll();
 }
 function dayAt(y) {
+  if (tab === 'pend') return $('main'); // una sola lista
   const days = [...$('main').querySelectorAll('.day')];
   return days.find(d => y < d.getBoundingClientRect().bottom) || days[days.length - 1];
 }
@@ -1012,6 +1024,11 @@ function dragEnd() {
     return;
   }
   drag = null; dragEndedAt = Date.now();
+  if (tab === 'pend') {
+    const ids = [...$('main').querySelectorAll('.task, .task-ph')].filter(el => el === ph || el.dataset.key !== key).map(el => (el === ph ? key : el.dataset.key).split('|')[0]);
+    ph.remove(); row.remove();
+    state.pendOrder = [...new Set(ids)]; save(); return render();
+  }
   const day = ph.closest('.day');
   const keys = [...day.querySelectorAll('.task, .task-ph')].filter(el => el === ph || el.dataset.key !== key).map(el => el === ph ? key : el.dataset.key);
   ph.remove(); row.remove();
@@ -1051,6 +1068,7 @@ function detachOccurrence(id, occ, date, fields) {
 // Lleva el estado (hecha / no hecha) de una clave id|fecha a otra
 function moveDone(from, to) {
   for (const m of [state.done, state.failed]) if (m[from]) { delete m[from]; m[to] = 1; }
+  if (state.doneAt && state.doneAt[from]) { state.doneAt[to] = state.doneAt[from]; delete state.doneAt[from]; }
 }
 
 const mainEl = $('main');
