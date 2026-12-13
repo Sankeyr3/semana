@@ -280,7 +280,7 @@ function save() {
     if (window.AndroidStore) { if (!window.AndroidStore.save(raw)) toast('no se pudo guardar'); }
     else localStorage.setItem(KEY, raw);
   } catch (e) { toast('no se pudo guardar'); }
-  scheduleAlarms();
+  scheduleAlarms(); updateWidget();
 }
 // Resumen diario: { on, times: ['08:00', ...] } (antes era una sola "time")
 const daily = () => {
@@ -289,6 +289,25 @@ const daily = () => {
   return d;
 };
 // Notificaciones: las próximas 8 semanas de tareas con aviso, sin las ya hechas o quitadas
+// Widget de la pantalla de inicio: tareas de los próximos 14 días, pendientes y colores del tema
+function updateWidget() {
+  if (!window.AndroidStore || !window.AndroidStore.setWidget) return;
+  try {
+    const today = todayStr(), days = {};
+    for (let i = 0; i < 14; i++) {
+      const d = addDays(today, i);
+      days[d] = state.tasks.filter(t => t.deadline === d).map(t => ({ title: t.title, done: !!state.done[t.id + '|' + t.date], red: true }))
+        .concat(tasksOn(d).map(t => ({ time: t.time || '', title: t.title, done: !!state.done[t.id + '|' + d] })));
+    }
+    const pend = pendList().filter(t => !doneToday(t)).map(t => ({ title: t.title, dl: t.deadline ? fmtShort(t.deadline) : '' }));
+    const cs = getComputedStyle(document.documentElement), bg = parseColor(cs.getPropertyValue('--bg')), colors = {};
+    for (const k of ['bg', 'fg', 'muted', 'warn', 'time']) {
+      const c = parseColor(cs.getPropertyValue('--' + k)), a = c[3];
+      colors[k] = toHex([0, 1, 2].map(i => c[i] * a + bg[i] * (1 - a)));
+    }
+    window.AndroidStore.setWidget(JSON.stringify({ colors, days, pend }));
+  } catch (e) {}
+}
 function scheduleAlarms() {
   if (!window.AndroidStore || !window.AndroidStore.setAlarms) return;
   const out = [], now = Date.now(), today = todayStr();
@@ -437,6 +456,7 @@ function applyTheme() {
   }
   // Barra de estado de Android del mismo color que la app
   try { if (window.AndroidStore && window.AndroidStore.setBar) window.AndroidStore.setBar(barColor, barLight); } catch (e) {}
+  updateWidget(); // el widget usa los colores del tema
 }
 function resolvedPreset() {
   let th = state.theme;
@@ -1161,7 +1181,7 @@ window.handleBack = () => {
 document.addEventListener('visibilitychange', () => { if (!document.hidden && !ed) render(); });
 try { const mq = matchMedia('(prefers-color-scheme: dark)'); mq.addEventListener ? mq.addEventListener('change', applyTheme) : mq.addListener(applyTheme); } catch (e) {}
 
-load(); applyTheme(); render.scrollToday = true; render(); scheduleAlarms();
+load(); applyTheme(); render.scrollToday = true; render(); scheduleAlarms(); updateWidget();
 </script>
 </body>
 </html>

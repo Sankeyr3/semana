@@ -95,6 +95,10 @@ public class MainActivity extends Activity {
             });
         }
 
+        // Datos ya calculados para el widget de la pantalla de inicio
+        @JavascriptInterface
+        public void setWidget(String json) { Widget.save(MainActivity.this, json); }
+
         @JavascriptInterface
         public boolean save(String json) {
             File tmp = new File(getFilesDir(), "tareas.json.tmp");
