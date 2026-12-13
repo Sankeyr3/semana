@@ -9,7 +9,6 @@ import android.content.Intent;
 import android.content.SharedPreferences;
 import android.graphics.Color;
 import android.net.Uri;
-import android.os.Build;
 import android.text.SpannableStringBuilder;
 import android.text.Spanned;
 import android.text.style.ForegroundColorSpan;
@@ -108,14 +107,7 @@ public class Widget extends AppWidgetProvider {
 
     static void refreshAll(Context c) {
         AppWidgetManager m = AppWidgetManager.getInstance(c);
-        // Solo se cambia lo necesario (cabecera, colores y filas), sin rehacer el widget: así no parpadea ni se anima
-        JSONObject d = data(c);
-        for (int id : m.getAppWidgetIds(new ComponentName(c, Widget.class))) {
-            RemoteViews v = new RemoteViews(c.getPackageName(), R.layout.widget);
-            header(c, id, d, v);
-            m.partiallyUpdateAppWidget(id, v);
-            m.notifyAppWidgetViewDataChanged(id, R.id.list);
-        }
+        for (int id : m.getAppWidgetIds(new ComponentName(c, Widget.class))) draw(c, m, id);
     }
 
     static JSONObject data(Context c) {
@@ -175,14 +167,18 @@ public class Widget extends AppWidgetProvider {
         // Casilla como en la app (roja si es el día límite y no está hecha); tocar la fila la marca
         v.setImageViewResource(R.id.box, done ? R.drawable.box_on : R.drawable.box_off);
         v.setInt(R.id.box, "setColorFilter", done ? accent : red ? warn : fg);
-        v.setOnClickFillInIntent(R.id.row, new Intent().putExtra("k", t.optString("k")));
         return v;
     }
 
-    static void header(Context c, int id, JSONObject d, RemoteViews v) {
+    static final int ROWS = 4; // como mucho 4 tareas visibles, sin scroll
+
+    static void draw(Context c, AppWidgetManager m, int id) {
+        JSONObject d = data(c);
         int[] k = colors(d);
+        RemoteViews v = new RemoteViews(c.getPackageName(), R.layout.widget);
         v.setInt(android.R.id.background, "setBackgroundColor", k[0]);
         v.setTextColor(R.id.head, k[2]);
+        v.setTextColor(R.id.page, k[2]);
         v.setTextColor(R.id.empty, k[2]);
         v.setInt(R.id.sep, "setBackgroundColor", k[6]);
         if (isToday(c, id)) {
@@ -195,25 +191,29 @@ public class Widget extends AppWidgetProvider {
             v.setTextViewText(R.id.head, "pendientes (" + left + ")");
             v.setTextViewText(R.id.empty, "nada pendiente");
         }
-    }
 
-    static void draw(Context c, AppWidgetManager m, int id) {
-        RemoteViews v = new RemoteViews(c.getPackageName(), R.layout.widget);
-        header(c, id, data(c), v);
-        // Lista deslizable: se ven todas aunque solo quepan unas pocas
-        Intent svc = new Intent(c, WidgetService.class).putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id);
-        svc.setData(Uri.parse(svc.toUri(Intent.URI_INTENT_SCHEME)));
-        v.setRemoteAdapter(R.id.list, svc);
-        v.setEmptyView(R.id.list, R.id.empty);
-        int mut = Build.VERSION.SDK_INT >= 31 ? PendingIntent.FLAG_MUTABLE : 0;
-        v.setPendingIntentTemplate(R.id.list, PendingIntent.getBroadcast(c, id,
-            new Intent(c, Widget.class).setAction(TOGGLE), mut | PendingIntent.FLAG_UPDATE_CURRENT));
+        JSONArray items = items(c, id, d);
+        int total = items.length(), shown = Math.min(total, ROWS);
+        v.removeAllViews(R.id.rows);
+        for (int i = 0; i < shown; i++) {
+            JSONObject t = items.optJSONObject(i);
+            RemoteViews r = row(c, t != null ? t : new JSONObject(), k);
+            Intent tg = new Intent(c, Widget.class).setAction(TOGGLE).putExtra("k", t != null ? t.optString("k") : "")
+                .setData(Uri.parse("semana://toggle/" + id + "/" + i));
+            r.setOnClickPendingIntent(R.id.row, PendingIntent.getBroadcast(c, 0, tg, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT));
+            v.addView(R.id.rows, r);
+        }
+        v.setViewVisibility(R.id.empty, total == 0 ? android.view.View.VISIBLE : android.view.View.GONE);
+
+        // Si hay más de las que se ven: "+N" arriba a la derecha
+        v.setViewVisibility(R.id.page, total > shown ? android.view.View.VISIBLE : android.view.View.GONE);
+        v.setTextViewText(R.id.page, "+" + (total - shown));
+
         PendingIntent open = PendingIntent.getActivity(c, 0,
             new Intent(c, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP),
             PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+        v.setOnClickPendingIntent(android.R.id.background, open);
         v.setOnClickPendingIntent(R.id.head, open);
-        v.setOnClickPendingIntent(R.id.empty, open);
         m.updateAppWidget(id, v);
-        m.notifyAppWidgetViewDataChanged(id, R.id.list);
     }
 }
