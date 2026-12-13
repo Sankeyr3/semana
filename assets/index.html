@@ -302,7 +302,7 @@ function updateWidget() {
     // Igual que la lista de la app: las marcadas hoy siguen (tachadas) hasta medianoche
     const pend = pendList().map(t => ({ k: t.id + '|' + t.date, title: t.title, dl: t.deadline ? fmtShort(t.deadline) : '', done: doneToday(t) }));
     const cs = getComputedStyle(document.documentElement), bg = parseColor(cs.getPropertyValue('--bg')), colors = {};
-    for (const k of ['bg', 'fg', 'muted', 'warn', 'time', 'accent']) {
+    for (const k of ['bg', 'fg', 'muted', 'warn', 'time', 'accent', 'line']) {
       const c = parseColor(cs.getPropertyValue('--' + k)), a = c[3];
       colors[k] = toHex([0, 1, 2].map(i => c[i] * a + bg[i] * (1 - a)));
     }

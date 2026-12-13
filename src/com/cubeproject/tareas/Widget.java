@@ -124,9 +124,9 @@ public class Widget extends AppWidgetProvider {
     static int[] colors(JSONObject d) {
         JSONObject cs = d.optJSONObject("colors");
         if (cs == null) cs = new JSONObject();
-        // bg, fg, muted, warn, time, accent
+        // bg, fg, muted, warn, time, accent, line
         return new int[]{col(cs, "bg", "#ffffff"), col(cs, "fg", "#000000"), col(cs, "muted", "#777777"),
-            col(cs, "warn", "#d32f2f"), col(cs, "time", "#e08e00"), col(cs, "accent", "#000000")};
+            col(cs, "warn", "#d32f2f"), col(cs, "time", "#e08e00"), col(cs, "accent", "#000000"), col(cs, "line", "#cccccc")};
     }
 
     static boolean isToday(Context c, int id) { return !"pend".equals(prefs(c).getString("mode" + id, "today")); }
@@ -179,6 +179,7 @@ public class Widget extends AppWidgetProvider {
         v.setInt(android.R.id.background, "setBackgroundColor", k[0]);
         v.setTextColor(R.id.head, k[2]);
         v.setTextColor(R.id.empty, k[2]);
+        v.setInt(R.id.sep, "setBackgroundColor", k[6]);
         if (isToday(c, id)) {
             v.setTextViewText(R.id.head, "hoy · " + new SimpleDateFormat("EEE d MMM", new Locale("es", "ES")).format(new Date()));
             v.setTextViewText(R.id.empty, "libre");
