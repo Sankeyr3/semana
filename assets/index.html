@@ -577,6 +577,10 @@ function renderSettings() {
       '<small>' + (state.custom ? 'tus colores' : 'crea el tuyo') + '</small></button>' +
     '</div></div>' +
     (state.theme === 'custom' && state.custom ? customEditor() : '') +
+    '<div class="field"><label for="cs">esquema de colores (copia este texto para pasarlo; pega uno para usarlo)</label>' +
+    '<textarea id="cs" style="min-height:70px;font-size:11px" spellcheck="false" autocapitalize="off"></textarea>' +
+    '<div class="chips"><button class="b" id="csCopy">copiar</button><button class="b" id="csApply">usar estos colores</button></div>' +
+    '<div class="err" id="csErr"></div></div>' +
     '<div class="row"><div class="field"><span class="lab">resumen diario (notificación con las tareas del día)</span><div class="chips">' +
       '<button class="b' + (daily().on ? ' on' : '') + '" id="dsToggle">' + (daily().on ? '✓ activado' : 'activar') + '</button></div></div>' +
       '</div>' +
@@ -591,6 +595,19 @@ function renderSettings() {
     '<div class="field"><span class="lab">datos</span><div class="note-box">' + state.tasks.length + ' tareas guardadas en este móvil (' +
     state.tasks.filter(t => t.kind === 'repeat').length + ' fijas).</div></div></div>';
   $('bk').value = JSON.stringify(state);
+  // Solo los colores del tema que tengas puesto (sin tareas)
+  const scheme = () => JSON.stringify(state.theme === 'custom' && state.custom ? Object.fromEntries(TOKENS.map(([k]) => [k, state.custom[k]])) : themeColors(resolvedPreset()));
+  $('cs').value = scheme();
+  $('csCopy').onclick = () => { $('csErr').textContent = ''; const t = $('cs'); t.value = scheme(); t.focus(); t.select(); try { navigator.clipboard.writeText(t.value).then(() => toast('colores copiados'), () => {}); } catch (e) {} };
+  $('csApply').onclick = () => {
+    try {
+      const c = JSON.parse($('cs').value);
+      if (!c || !TOKENS.some(([k]) => HEX.test(c[k] || ''))) throw 0;
+      const base = state.custom || themeColors(resolvedPreset());
+      state.custom = Object.fromEntries(TOKENS.map(([k]) => [k, HEX.test(c[k] || '') ? c[k].toLowerCase() : base[k]]));
+      state.theme = 'custom'; save(); applyTheme(); render(); toast('colores aplicados');
+    } catch (e) { $('csErr').textContent = 'Ese texto no es un esquema de colores válido.'; }
+  };
   $('dsToggle').onclick = () => {
     state.daily = { on: !daily().on, times: daily().times };
     if (state.daily.on) try { window.AndroidStore && window.AndroidStore.askNotify && window.AndroidStore.askNotify(); } catch (e) {}
