@@ -635,12 +635,13 @@ function openEditor(opts) {
   const t = opts.id ? state.tasks.find(x => x.id === opts.id) : null;
   const base = opts.date || todayStr();
   const f = t ? JSON.parse(JSON.stringify(t)) : {
-    title: '', notes: '', time: '', kind: opts.kind || 'once', date: opts.undated ? '' : base,
-    days: [isoDow(base)], every: 1, start: base, end: ''
+    title: '', notes: '', time: '', kind: opts.kind || 'once', date: opts.noDate ? '' : base,
+    days: opts.noDate ? [] : [isoDow(base)], every: 1, start: opts.noDate ? '' : base, end: ''
   };
   if (opts.undated) f.pending = true;
-  // Una pendiente sin día se queda sin día
-  if (!f.date && !(f.kind === 'once' && f.pending && f.date === '')) f.date = opts.date || todayStr();
+  // Una pendiente sin día se queda sin día; desde el botón de abajo no se rellena ninguna fecha
+  if (!opts.noDate && !f.date && !(f.kind === 'once' && f.pending && f.date === '')) f.date = opts.date || todayStr();
+  if (opts.noDate) { ed = { id: null, occ: null, scope: 'series', confirmDel: false, f }; drawEditor(); $('sheet').hidden = false; return setTimeout(() => $('fTitle') && $('fTitle').focus(), 50); }
   if (!f.days) f.days = [isoDow(f.date || base)];
   if (!f.start) f.start = f.date || base;
   if (f.notify && !f.notifyTime) f.notifyTime = f.time || '';
@@ -799,8 +800,8 @@ $('sheet').addEventListener('click', e => {
   }
   if (b.dataset.kind) {
     readForm(); ed.f.kind = b.dataset.kind;
-    if (ed.f.kind === 'repeat' && !ed.f.days.length) ed.f.days = [isoDow(ed.f.date)];
-    if (ed.f.kind === 'repeat' && !ed.id) { ed.f.start = ed.f.date; ed.f.days = [isoDow(ed.f.date)]; }
+    if (ed.f.kind === 'repeat' && !ed.f.days.length && ed.f.date) ed.f.days = [isoDow(ed.f.date)];
+    if (ed.f.kind === 'repeat' && !ed.id && ed.f.date) { ed.f.start = ed.f.date; ed.f.days = [isoDow(ed.f.date)]; }
     return drawEditor();
   }
   if (b.dataset.pending) { readForm(); ed.f.pending = !ed.f.pending; return drawEditor(); }
@@ -943,9 +944,7 @@ $('today').onclick = () => {
   tab = 'week'; render.scrollToday = true; changeWeek(to);
 };
 $('addBtn').onclick = () => {
-  const today = todayStr();
-  const d = tab === 'week' ? (weekStart === mondayOf(today) ? today : weekStart) : today;
-  openEditor({ date: d, kind: tab === 'rules' ? 'repeat' : 'once', undated: tab === 'pend' });
+  openEditor({ noDate: true, kind: tab === 'rules' ? 'repeat' : 'once', undated: tab === 'pend' });
 };
 
 // ---------- Mantener pulsado y arrastrar: cambiar el orden o el día ----------
