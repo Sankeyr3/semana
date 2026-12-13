@@ -108,7 +108,14 @@ public class Widget extends AppWidgetProvider {
 
     static void refreshAll(Context c) {
         AppWidgetManager m = AppWidgetManager.getInstance(c);
-        for (int id : m.getAppWidgetIds(new ComponentName(c, Widget.class))) draw(c, m, id);
+        // Solo se cambia lo necesario (cabecera, colores y filas), sin rehacer el widget: así no parpadea ni se anima
+        JSONObject d = data(c);
+        for (int id : m.getAppWidgetIds(new ComponentName(c, Widget.class))) {
+            RemoteViews v = new RemoteViews(c.getPackageName(), R.layout.widget);
+            header(c, id, d, v);
+            m.partiallyUpdateAppWidget(id, v);
+            m.notifyAppWidgetViewDataChanged(id, R.id.list);
+        }
     }
 
     static JSONObject data(Context c) {
@@ -172,10 +179,8 @@ public class Widget extends AppWidgetProvider {
         return v;
     }
 
-    static void draw(Context c, AppWidgetManager m, int id) {
-        JSONObject d = data(c);
+    static void header(Context c, int id, JSONObject d, RemoteViews v) {
         int[] k = colors(d);
-        RemoteViews v = new RemoteViews(c.getPackageName(), R.layout.widget);
         v.setInt(android.R.id.background, "setBackgroundColor", k[0]);
         v.setTextColor(R.id.head, k[2]);
         v.setTextColor(R.id.empty, k[2]);
@@ -190,6 +195,11 @@ public class Widget extends AppWidgetProvider {
             v.setTextViewText(R.id.head, "pendientes (" + left + ")");
             v.setTextViewText(R.id.empty, "nada pendiente");
         }
+    }
+
+    static void draw(Context c, AppWidgetManager m, int id) {
+        RemoteViews v = new RemoteViews(c.getPackageName(), R.layout.widget);
+        header(c, id, data(c), v);
         // Lista deslizable: se ven todas aunque solo quepan unas pocas
         Intent svc = new Intent(c, WidgetService.class).putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id);
         svc.setData(Uri.parse(svc.toUri(Intent.URI_INTENT_SCHEME)));
