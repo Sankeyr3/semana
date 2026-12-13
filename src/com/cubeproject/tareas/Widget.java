@@ -9,6 +9,7 @@ import android.content.Intent;
 import android.content.SharedPreferences;
 import android.graphics.Color;
 import android.net.Uri;
+import android.os.Build;
 import android.text.SpannableStringBuilder;
 import android.text.Spanned;
 import android.text.style.ForegroundColorSpan;
@@ -30,7 +31,7 @@ import java.util.Locale;
 // Los datos los calcula la web y los deja en widget.json cada vez que guarda.
 public class Widget extends AppWidgetProvider {
     static final int MAX = 10;
-    static final String TOGGLE = "com.cubeproject.tareas.TOGGLE", PAGE = "com.cubeproject.tareas.PAGE";
+    static final String TOGGLE = "com.cubeproject.tareas.TOGGLE";
     
     static SharedPreferences prefs(Context c) { return c.getSharedPreferences("widget", Context.MODE_PRIVATE); }
 
@@ -41,13 +42,6 @@ public class Widget extends AppWidgetProvider {
     @Override
     public void onReceive(Context c, Intent in) {
         if (TOGGLE.equals(in.getAction())) { toggle(c, in.getStringExtra("k")); return; }
-        if (PAGE.equals(in.getAction())) {
-            int id = in.getIntExtra("id", 0);
-            SharedPreferences p = prefs(c);
-            p.edit().putInt("off" + id, Math.max(0, p.getInt("off" + id, 0) + in.getIntExtra("d", 0))).apply();
-            draw(c, AppWidgetManager.getInstance(c), id);
-            return;
-        }
         super.onReceive(c, in);
     }
 
@@ -103,7 +97,7 @@ public class Widget extends AppWidgetProvider {
     @Override
     public void onDeleted(Context c, int[] ids) {
         SharedPreferences.Editor e = prefs(c).edit();
-        for (int id : ids) e.remove("mode" + id).remove("n" + id).remove("off" + id);
+        for (int id : ids) e.remove("mode" + id).remove("n" + id);
         e.apply();
     }
 
@@ -114,7 +108,14 @@ public class Widget extends AppWidgetProvider {
 
     static void refreshAll(Context c) {
         AppWidgetManager m = AppWidgetManager.getInstance(c);
-        for (int id : m.getAppWidgetIds(new ComponentName(c, Widget.class))) draw(c, m, id);
+        // Solo se cambia lo necesario (cabecera, colores y filas), sin rehacer el widget: así no parpadea ni se anima
+        JSONObject d = data(c);
+        for (int id : m.getAppWidgetIds(new ComponentName(c, Widget.class))) {
+            RemoteViews v = new RemoteViews(c.getPackageName(), R.layout.widget);
+            header(c, id, d, v);
+            m.partiallyUpdateAppWidget(id, v);
+            m.notifyAppWidgetViewDataChanged(id, R.id.list);
+        }
     }
 
     static JSONObject data(Context c) {
@@ -174,29 +175,14 @@ public class Widget extends AppWidgetProvider {
         // Casilla como en la app (roja si es el día límite y no está hecha); tocar la fila la marca
         v.setImageViewResource(R.id.box, done ? R.drawable.box_on : R.drawable.box_off);
         v.setInt(R.id.box, "setColorFilter", done ? accent : red ? warn : fg);
+        v.setOnClickFillInIntent(R.id.row, new Intent().putExtra("k", t.optString("k")));
         return v;
     }
 
-    static final int ROW_DP = 30, TOP_DP = 4 + 26 + 5 + 4; // alto de fila y de cabecera+separador+márgenes
-
-    // Cuántas filas caben según el alto que el launcher da al widget
-    static int rowsFit(AppWidgetManager m, int id) {
-        android.os.Bundle o = m.getAppWidgetOptions(id);
-        int h = o != null ? o.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 0) : 0;
-        if (h <= 0) h = 110;
-        return Math.max(1, Math.min(20, (h - TOP_DP) / ROW_DP));
-    }
-
-    @Override
-    public void onAppWidgetOptionsChanged(Context c, AppWidgetManager m, int id, android.os.Bundle o) { draw(c, m, id); }
-
-    static void draw(Context c, AppWidgetManager m, int id) {
-        JSONObject d = data(c);
+    static void header(Context c, int id, JSONObject d, RemoteViews v) {
         int[] k = colors(d);
-        RemoteViews v = new RemoteViews(c.getPackageName(), R.layout.widget);
         v.setInt(android.R.id.background, "setBackgroundColor", k[0]);
         v.setTextColor(R.id.head, k[2]);
-        v.setTextColor(R.id.page, k[2]);
         v.setTextColor(R.id.empty, k[2]);
         v.setInt(R.id.sep, "setBackgroundColor", k[6]);
         if (isToday(c, id)) {
@@ -209,50 +195,25 @@ public class Widget extends AppWidgetProvider {
             v.setTextViewText(R.id.head, "pendientes (" + left + ")");
             v.setTextViewText(R.id.empty, "nada pendiente");
         }
+    }
 
-        // Página: las filas que caben, desde el desplazamiento guardado
-        JSONArray items = items(c, id, d);
-        int per = rowsFit(m, id), total = items.length();
-        int maxOff = Math.max(0, total - per);
-        int off = Math.max(0, Math.min(maxOff, prefs(c).getInt("off" + id, 0)));
-        v.removeAllViews(R.id.rows);
-        for (int i = off; i < Math.min(total, off + per); i++) {
-            JSONObject t = items.optJSONObject(i);
-            RemoteViews r = row(c, t != null ? t : new JSONObject(), k);
-            Intent tg = new Intent(c, Widget.class).setAction(TOGGLE).putExtra("k", t != null ? t.optString("k") : "")
-                .setData(Uri.parse("semana://toggle/" + id + "/" + i));
-            r.setOnClickPendingIntent(R.id.row, PendingIntent.getBroadcast(c, 0, tg, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT));
-            v.addView(R.id.rows, r);
-        }
-        v.setViewVisibility(R.id.empty, total == 0 ? android.view.View.VISIBLE : android.view.View.GONE);
-
-        // Flechas solo si no caben todas; la que no lleva a ningún sitio, apagada
-        boolean paged = total > per;
-        int vis = paged ? android.view.View.VISIBLE : android.view.View.GONE;
-        v.setViewVisibility(R.id.up, vis);
-        v.setViewVisibility(R.id.down, vis);
-        v.setViewVisibility(R.id.page, vis);
-        if (paged) {
-            v.setTextViewText(R.id.page, (off + 1) + "-" + Math.min(total, off + per) + "/" + total);
-            v.setInt(R.id.up, "setColorFilter", k[1]);
-            v.setInt(R.id.down, "setColorFilter", k[1]);
-            v.setInt(R.id.up, "setImageAlpha", off > 0 ? 255 : 70);
-            v.setInt(R.id.down, "setImageAlpha", off < maxOff ? 255 : 70);
-            v.setOnClickPendingIntent(R.id.up, page(c, id, -per));
-            v.setOnClickPendingIntent(R.id.down, page(c, id, per));
-        }
-
+    static void draw(Context c, AppWidgetManager m, int id) {
+        RemoteViews v = new RemoteViews(c.getPackageName(), R.layout.widget);
+        header(c, id, data(c), v);
+        // Lista deslizable: se ven todas aunque solo quepan unas pocas
+        Intent svc = new Intent(c, WidgetService.class).putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id);
+        svc.setData(Uri.parse(svc.toUri(Intent.URI_INTENT_SCHEME)));
+        v.setRemoteAdapter(R.id.list, svc);
+        v.setEmptyView(R.id.list, R.id.empty);
+        int mut = Build.VERSION.SDK_INT >= 31 ? PendingIntent.FLAG_MUTABLE : 0;
+        v.setPendingIntentTemplate(R.id.list, PendingIntent.getBroadcast(c, id,
+            new Intent(c, Widget.class).setAction(TOGGLE), mut | PendingIntent.FLAG_UPDATE_CURRENT));
         PendingIntent open = PendingIntent.getActivity(c, 0,
             new Intent(c, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP),
             PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
-        v.setOnClickPendingIntent(android.R.id.background, open);
         v.setOnClickPendingIntent(R.id.head, open);
+        v.setOnClickPendingIntent(R.id.empty, open);
         m.updateAppWidget(id, v);
-    }
-
-    private static PendingIntent page(Context c, int id, int delta) {
-        Intent in = new Intent(c, Widget.class).setAction(PAGE).putExtra("id", id).putExtra("d", delta)
-            .setData(Uri.parse("semana://page/" + id + "/" + (delta > 0 ? "down" : "up")));
-        return PendingIntent.getBroadcast(c, 0, in, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+        m.notifyAppWidgetViewDataChanged(id, R.id.list);
     }
 }
