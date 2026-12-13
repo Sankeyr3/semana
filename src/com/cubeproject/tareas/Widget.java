@@ -8,12 +8,12 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.graphics.Color;
-import android.graphics.Paint;
+import android.net.Uri;
+import android.os.Build;
 import android.text.SpannableStringBuilder;
 import android.text.Spanned;
 import android.text.style.ForegroundColorSpan;
 import android.text.style.StrikethroughSpan;
-import android.view.View;
 import android.widget.RemoteViews;
 
 import org.json.JSONArray;
@@ -31,12 +31,8 @@ import java.util.Locale;
 // Los datos los calcula la web y los deja en widget.json cada vez que guarda.
 public class Widget extends AppWidgetProvider {
     static final int MAX = 10;
-    private static final int[] ROW = {R.id.r0, R.id.r1, R.id.r2, R.id.r3, R.id.r4, R.id.r5, R.id.r6, R.id.r7, R.id.r8, R.id.r9};
-    private static final int[] TXT = {R.id.t0, R.id.t1, R.id.t2, R.id.t3, R.id.t4, R.id.t5, R.id.t6, R.id.t7, R.id.t8, R.id.t9};
-    private static final int[] BOX = {R.id.c0, R.id.c1, R.id.c2, R.id.c3, R.id.c4, R.id.c5, R.id.c6, R.id.c7, R.id.c8, R.id.c9};
     static final String TOGGLE = "com.cubeproject.tareas.TOGGLE";
-    private static final int[] SIDE = {R.id.d0, R.id.d1, R.id.d2, R.id.d3, R.id.d4, R.id.d5, R.id.d6, R.id.d7, R.id.d8, R.id.d9};
-
+    
     static SharedPreferences prefs(Context c) { return c.getSharedPreferences("widget", Context.MODE_PRIVATE); }
 
     @Override
@@ -115,7 +111,7 @@ public class Widget extends AppWidgetProvider {
         for (int id : m.getAppWidgetIds(new ComponentName(c, Widget.class))) draw(c, m, id);
     }
 
-    private static JSONObject data(Context c) {
+    static JSONObject data(Context c) {
         File f = new File(c.getFilesDir(), "widget.json");
         if (!f.exists()) return new JSONObject();
         try { return new JSONObject(read(f)); } catch (Exception e) { return new JSONObject(); }
@@ -125,80 +121,88 @@ public class Widget extends AppWidgetProvider {
         try { return Color.parseColor(cs.optString(k, def)); } catch (Exception e) { return Color.parseColor(def); }
     }
 
-    static void draw(Context c, AppWidgetManager m, int id) {
-        SharedPreferences p = prefs(c);
-        String mode = p.getString("mode" + id, "today");
-        int n = Math.max(1, Math.min(MAX, p.getInt("n" + id, 5)));
-        JSONObject d = data(c), cs = d.optJSONObject("colors");
+    static int[] colors(JSONObject d) {
+        JSONObject cs = d.optJSONObject("colors");
         if (cs == null) cs = new JSONObject();
-        int bg = col(cs, "bg", "#ffffff"), fg = col(cs, "fg", "#000000"), muted = col(cs, "muted", "#777777"),
-            warn = col(cs, "warn", "#d32f2f"), time = col(cs, "time", "#e08e00"),
-            accent = col(cs, "accent", "#000000");
+        // bg, fg, muted, warn, time, accent
+        return new int[]{col(cs, "bg", "#ffffff"), col(cs, "fg", "#000000"), col(cs, "muted", "#777777"),
+            col(cs, "warn", "#d32f2f"), col(cs, "time", "#e08e00"), col(cs, "accent", "#000000")};
+    }
 
-        RemoteViews v = new RemoteViews(c.getPackageName(), R.layout.widget);
-        v.setInt(android.R.id.background, "setBackgroundColor", bg);
-        v.setTextColor(R.id.head, muted);
-        v.setTextColor(R.id.more, muted);
+    static boolean isToday(Context c, int id) { return !"pend".equals(prefs(c).getString("mode" + id, "today")); }
 
+    // Lo que enseña un widget: las tareas de hoy, o las primeras n pendientes (0 = todas)
+    static JSONArray items(Context c, int id, JSONObject d) {
         JSONArray list;
-        String empty;
-        boolean today = !"pend".equals(mode);
-        if (today) {
-            String key = new SimpleDateFormat("yyyy-MM-dd", Locale.US).format(new Date());
+        if (isToday(c, id)) {
             JSONObject days = d.optJSONObject("days");
-            list = days != null ? days.optJSONArray(key) : null;
+            list = days != null ? days.optJSONArray(new SimpleDateFormat("yyyy-MM-dd", Locale.US).format(new Date())) : null;
+            return list != null ? list : new JSONArray();
+        }
+        list = d.optJSONArray("pend");
+        if (list == null) return new JSONArray();
+        int n = prefs(c).getInt("n" + id, 0);
+        if (n <= 0 || n >= list.length()) return list;
+        JSONArray out = new JSONArray();
+        for (int i = 0; i < n; i++) out.put(list.opt(i));
+        return out;
+    }
+
+    static RemoteViews row(Context c, JSONObject t, int[] k) {
+        int fg = k[1], muted = k[2], warn = k[3], time = k[4], accent = k[5];
+        RemoteViews v = new RemoteViews(c.getPackageName(), R.layout.widget_row);
+        boolean done = t.optBoolean("done"), red = t.optBoolean("red");
+        SpannableStringBuilder s = new SpannableStringBuilder();
+        String tm = t.optString("time", "");
+        if (!tm.isEmpty()) {
+            s.append(tm).append(' ');
+            s.setSpan(new ForegroundColorSpan(done ? muted : time), 0, tm.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        }
+        int st = s.length();
+        s.append(t.optString("title"));
+        if (done) s.setSpan(new StrikethroughSpan(), st, s.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        v.setTextViewText(R.id.title, s);
+        v.setTextColor(R.id.title, done ? muted : red ? warn : fg);
+        v.setTextViewText(R.id.side, t.optString("dl", ""));
+        v.setTextColor(R.id.side, warn);
+        // Casilla como en la app (roja si es el día límite y no está hecha); tocar la fila la marca
+        v.setImageViewResource(R.id.box, done ? R.drawable.box_on : R.drawable.box_off);
+        v.setInt(R.id.box, "setColorFilter", done ? accent : red ? warn : fg);
+        v.setOnClickFillInIntent(R.id.row, new Intent().putExtra("k", t.optString("k")));
+        return v;
+    }
+
+    static void draw(Context c, AppWidgetManager m, int id) {
+        JSONObject d = data(c);
+        int[] k = colors(d);
+        RemoteViews v = new RemoteViews(c.getPackageName(), R.layout.widget);
+        v.setInt(android.R.id.background, "setBackgroundColor", k[0]);
+        v.setTextColor(R.id.head, k[2]);
+        v.setTextColor(R.id.empty, k[2]);
+        if (isToday(c, id)) {
             v.setTextViewText(R.id.head, "hoy · " + new SimpleDateFormat("EEE d MMM", new Locale("es", "ES")).format(new Date()));
-            empty = "libre";
-            n = MAX;
+            v.setTextViewText(R.id.empty, "libre");
         } else {
-            list = d.optJSONArray("pend");
+            JSONArray list = d.optJSONArray("pend");
             int left = 0;
             for (int i = 0; list != null && i < list.length(); i++) if (!list.optJSONObject(i).optBoolean("done")) left++;
             v.setTextViewText(R.id.head, "pendientes (" + left + ")");
-            empty = "nada pendiente";
+            v.setTextViewText(R.id.empty, "nada pendiente");
         }
-        if (list == null) list = new JSONArray();
-
-        int shown = Math.min(n, list.length());
-        for (int i = 0; i < MAX; i++) {
-            if (i >= Math.max(shown, 1)) { v.setViewVisibility(ROW[i], View.GONE); continue; }
-            v.setViewVisibility(ROW[i], View.VISIBLE);
-            if (shown == 0) {
-                v.setTextViewText(TXT[i], empty); v.setTextColor(TXT[i], muted); v.setTextViewText(SIDE[i], "");
-                v.setViewVisibility(BOX[i], View.GONE);
-                continue;
-            }
-            JSONObject t = list.optJSONObject(i);
-            boolean done = t.optBoolean("done"), red = t.optBoolean("red");
-            SpannableStringBuilder s = new SpannableStringBuilder();
-            String tm = t.optString("time", "");
-            if (!tm.isEmpty()) {
-                s.append(tm).append(' ');
-                s.setSpan(new ForegroundColorSpan(done ? muted : time), 0, tm.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-            }
-            int st = s.length();
-            s.append(t.optString("title"));
-            if (done) s.setSpan(new StrikethroughSpan(), st, s.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-            v.setTextViewText(TXT[i], s);
-            v.setTextColor(TXT[i], done ? muted : red ? warn : fg);
-            v.setTextViewText(SIDE[i], t.optString("dl", ""));
-            v.setTextColor(SIDE[i], warn);
-            // Casilla: como en la app (roja si es el día límite y no está hecha)
-            v.setViewVisibility(BOX[i], View.VISIBLE);
-            v.setImageViewResource(BOX[i], done ? R.drawable.box_on : R.drawable.box_off);
-            v.setInt(BOX[i], "setColorFilter", done ? accent : red ? warn : fg);
-            Intent tg = new Intent(c, Widget.class).setAction(TOGGLE).putExtra("k", t.optString("k"));
-            v.setOnClickPendingIntent(BOX[i], PendingIntent.getBroadcast(c, id * 100 + i, tg,
-                PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT));
-        }
-        int rest = list.length() - shown;
-        v.setViewVisibility(R.id.more, rest > 0 ? View.VISIBLE : View.GONE);
-        v.setTextViewText(R.id.more, "+" + rest + " más");
-
+        // Lista deslizable: se ven todas aunque solo quepan unas pocas
+        Intent svc = new Intent(c, WidgetService.class).putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id);
+        svc.setData(Uri.parse(svc.toUri(Intent.URI_INTENT_SCHEME)));
+        v.setRemoteAdapter(R.id.list, svc);
+        v.setEmptyView(R.id.list, R.id.empty);
+        int mut = Build.VERSION.SDK_INT >= 31 ? PendingIntent.FLAG_MUTABLE : 0;
+        v.setPendingIntentTemplate(R.id.list, PendingIntent.getBroadcast(c, id,
+            new Intent(c, Widget.class).setAction(TOGGLE), mut | PendingIntent.FLAG_UPDATE_CURRENT));
         PendingIntent open = PendingIntent.getActivity(c, 0,
             new Intent(c, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP),
             PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
-        v.setOnClickPendingIntent(android.R.id.background, open);
+        v.setOnClickPendingIntent(R.id.head, open);
+        v.setOnClickPendingIntent(R.id.empty, open);
         m.updateAppWidget(id, v);
+        m.notifyAppWidgetViewDataChanged(id, R.id.list);
     }
 }

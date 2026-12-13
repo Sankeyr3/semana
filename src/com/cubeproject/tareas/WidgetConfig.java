@@ -27,11 +27,13 @@ public class WidgetConfig extends Activity {
     }
 
     private void askCount() {
-        String[] opts = new String[Widget.MAX];
-        for (int i = 0; i < opts.length; i++) opts[i] = String.valueOf(i + 1);
+        // "todas" (se desliza) o un número fijo
+        String[] opts = new String[Widget.MAX + 1];
+        opts[0] = "Todas";
+        for (int i = 1; i < opts.length; i++) opts[i] = String.valueOf(i);
         new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Light_Dialog_Alert)
             .setTitle("Cuántas pendientes")
-            .setItems(opts, (d, w) -> done("pend", w + 1))
+            .setItems(opts, (d, w) -> done("pend", w))
             .setOnCancelListener(d -> finish())
             .show();
     }
