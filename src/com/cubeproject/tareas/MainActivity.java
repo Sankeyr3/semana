@@ -34,6 +34,16 @@ public class MainActivity extends Activity {
         Updater.check(this);
     }
 
+    // Si se marcó algo desde el widget mientras la app estaba en segundo plano, recarga los datos
+    @Override
+    protected void onResume() {
+        super.onResume();
+        if (Widget.prefs(this).getBoolean("dirty", false)) {
+            Widget.prefs(this).edit().putBoolean("dirty", false).apply();
+            web.evaluateJavascript("window.reloadState && window.reloadState()", null);
+        }
+    }
+
     @Override
     public void onBackPressed() {
         // La web decide: si hay un panel abierto lo cierra; si no, salimos.

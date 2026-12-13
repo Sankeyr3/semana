@@ -296,12 +296,13 @@ function updateWidget() {
     const today = todayStr(), days = {};
     for (let i = 0; i < 14; i++) {
       const d = addDays(today, i);
-      days[d] = state.tasks.filter(t => t.deadline === d).map(t => ({ title: t.title, done: !!state.done[t.id + '|' + t.date], red: true }))
-        .concat(tasksOn(d).map(t => ({ time: t.time || '', title: t.title, done: !!state.done[t.id + '|' + d] })));
+      days[d] = state.tasks.filter(t => t.deadline === d).map(t => ({ k: t.id + '|' + t.date, title: t.title, done: !!state.done[t.id + '|' + t.date], red: true }))
+        .concat(tasksOn(d).map(t => ({ k: t.id + '|' + d, time: t.time || '', title: t.title, done: !!state.done[t.id + '|' + d] })));
     }
-    const pend = pendList().filter(t => !doneToday(t)).map(t => ({ title: t.title, dl: t.deadline ? fmtShort(t.deadline) : '' }));
+    // Igual que la lista de la app: las marcadas hoy siguen (tachadas) hasta medianoche
+    const pend = pendList().map(t => ({ k: t.id + '|' + t.date, title: t.title, dl: t.deadline ? fmtShort(t.deadline) : '', done: doneToday(t) }));
     const cs = getComputedStyle(document.documentElement), bg = parseColor(cs.getPropertyValue('--bg')), colors = {};
-    for (const k of ['bg', 'fg', 'muted', 'warn', 'time']) {
+    for (const k of ['bg', 'fg', 'muted', 'warn', 'time', 'accent']) {
       const c = parseColor(cs.getPropertyValue('--' + k)), a = c[3];
       colors[k] = toHex([0, 1, 2].map(i => c[i] * a + bg[i] * (1 - a)));
     }
@@ -1170,6 +1171,8 @@ $('main').addEventListener('touchend', e => {
 });
 
 // Botón atrás de Android
+// Lo marcado desde el widget se guarda en el archivo; al volver a la app se recarga
+window.reloadState = () => { load(); render(); scheduleAlarms(); updateWidget(); };
 window.handleBack = () => {
   if (!$('menu').hidden) { closeMenu(); return true; }
   if (ed) { closeEditor(); return true; }
