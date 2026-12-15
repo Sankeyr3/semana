@@ -1,5 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<!-- Envoltorio: la fila interior tiene siempre layout params (también al crearse nueva en la lista),
+     así el alto que le pone el widget se aplica igual a todas -->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="wrap_content">
+<LinearLayout
     android:id="@+id/row" android:layout_width="match_parent" android:layout_height="30dp"
     android:orientation="horizontal" android:gravity="center_vertical">
     <ImageView android:id="@+id/box" android:layout_width="30dp" android:layout_height="30dp"
@@ -9,3 +13,4 @@
     <TextView android:id="@+id/side" android:layout_width="wrap_content" android:layout_height="wrap_content"
         android:layout_marginStart="8dp" android:singleLine="true" android:textSize="13sp" android:textStyle="bold" android:fontFamily="monospace" />
 </LinearLayout>
+</FrameLayout>

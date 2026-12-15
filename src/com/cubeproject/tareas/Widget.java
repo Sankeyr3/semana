@@ -96,7 +96,7 @@ public class Widget extends AppWidgetProvider {
     @Override
     public void onDeleted(Context c, int[] ids) {
         SharedPreferences.Editor e = prefs(c).edit();
-        for (int id : ids) e.remove("mode" + id).remove("n" + id).remove("rh" + id);
+        for (int id : ids) e.remove("mode" + id).remove("n" + id).remove("rh" + id).remove("h" + id);
         e.apply();
     }
 
@@ -189,7 +189,11 @@ public class Widget extends AppWidgetProvider {
     static void draw(Context c, AppWidgetManager m, int id) {
         // Filas enteras que caben bajo la cabecera (8 márgenes + 26 cabecera + 5 separador); cada fila
         // se estira un poco para que entre todas llenen el hueco justo, sin pie vacío ni fila cortada
-        int avail = heightDp(m, id) - 8 - 26 - 5;
+        // Si el launcher aún no ha informado el tamaño (p. ej. tras reiniciar), se usa el último conocido
+        int h = heightDp(m, id);
+        if (h > 0) prefs(c).edit().putInt("h" + id, h).commit();
+        else h = prefs(c).getInt("h" + id, 0);
+        int avail = h - 8 - 26 - 5;
         int rows = avail >= 30 ? avail / 30 : 0;
         prefs(c).edit().putFloat("rh" + id, rows > 0 ? (float) avail / rows : 30f).commit();
         m.updateAppWidget(id, build(c, id, data(c), rows));
