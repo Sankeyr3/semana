@@ -3,7 +3,7 @@
     android:id="@+id/row" android:layout_width="match_parent" android:layout_height="30dp"
     android:orientation="horizontal" android:gravity="center_vertical">
     <ImageView android:id="@+id/box" android:layout_width="30dp" android:layout_height="30dp"
-        android:padding="4dp" android:layout_marginEnd="4dp" android:src="@drawable/box_off" android:contentDescription="marcar" />
+        android:padding="2dp" android:layout_marginEnd="4dp" android:src="@drawable/box_off" android:contentDescription="marcar" />
     <TextView android:id="@+id/title" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
         android:singleLine="true" android:ellipsize="end" android:textSize="15sp" android:fontFamily="monospace" />
     <TextView android:id="@+id/side" android:layout_width="wrap_content" android:layout_height="wrap_content"
