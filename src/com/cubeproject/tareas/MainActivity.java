@@ -109,6 +109,19 @@ public class MainActivity extends Activity {
         @JavascriptInterface
         public void setWidget(String json) { Widget.save(MainActivity.this, json); }
 
+        // Añadir el widget a la pantalla de inicio desde la app (mode: "today" o "pend")
+        @JavascriptInterface
+        public boolean pinWidget(String mode) {
+            if (android.os.Build.VERSION.SDK_INT < 26) return false;
+            android.appwidget.AppWidgetManager m = getSystemService(android.appwidget.AppWidgetManager.class);
+            if (m == null || !m.isRequestPinAppWidgetSupported()) return false;
+            int mut = android.os.Build.VERSION.SDK_INT >= 31 ? android.app.PendingIntent.FLAG_MUTABLE : 0;
+            android.app.PendingIntent cb = android.app.PendingIntent.getBroadcast(MainActivity.this, "pend".equals(mode) ? 2 : 1,
+                new android.content.Intent(MainActivity.this, Widget.class).setAction(Widget.PINNED).putExtra("mode", mode),
+                mut | android.app.PendingIntent.FLAG_UPDATE_CURRENT);
+            return m.requestPinAppWidget(new android.content.ComponentName(MainActivity.this, Widget.class), null, cb);
+        }
+
         @JavascriptInterface
         public boolean save(String json) {
             File tmp = new File(getFilesDir(), "tareas.json.tmp");

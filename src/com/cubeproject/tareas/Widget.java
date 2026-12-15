@@ -31,6 +31,7 @@ import java.util.Locale;
 public class Widget extends AppWidgetProvider {
     static final int MAX = 10;
     static final String TOGGLE = "com.cubeproject.tareas.TOGGLE";
+    static final String PINNED = "com.cubeproject.tareas.PINNED";
     
     static SharedPreferences prefs(Context c) { return c.getSharedPreferences("widget", Context.MODE_PRIVATE); }
 
@@ -41,6 +42,15 @@ public class Widget extends AppWidgetProvider {
     @Override
     public void onReceive(Context c, Intent in) {
         if (TOGGLE.equals(in.getAction())) { toggle(c, in.getStringExtra("k")); return; }
+        if (PINNED.equals(in.getAction())) {
+            // Widget añadido desde los ajustes de la app: se le pone el modo elegido (salvo que ya se configurara)
+            int id = in.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, AppWidgetManager.INVALID_APPWIDGET_ID);
+            if (id != AppWidgetManager.INVALID_APPWIDGET_ID && !prefs(c).contains("mode" + id)) {
+                prefs(c).edit().putString("mode" + id, in.getStringExtra("mode")).putInt("n" + id, 0).commit();
+                draw(c, AppWidgetManager.getInstance(c), id);
+            }
+            return;
+        }
         super.onReceive(c, in);
     }
 

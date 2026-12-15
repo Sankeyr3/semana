@@ -609,6 +609,9 @@ function renderSettings() {
       daily().times.map((t, i) => '<span style="display:flex;gap:4px"><input type="time" data-ds-time="' + i + '" value="' + esc(t) + '">' +
         (daily().times.length > 1 ? '<button class="b" data-ds-del="' + i + '" aria-label="quitar hora">✕</button>' : '') + '</span>').join('') +
       '<button class="b" id="dsAdd">+ hora</button></div></div>' : '') +
+    (window.AndroidStore && window.AndroidStore.pinWidget ? '<div class="field"><span class="lab">widget en la pantalla de inicio</span><div class="chips">' +
+      '<button class="b" data-pin="today">añadir widget de hoy</button><button class="b" data-pin="pend">añadir widget de pendientes</button></div>' +
+      '<div class="err" id="pinErr"></div></div>' : '') +
     '<div class="field"><label for="bk">copia de seguridad (copia este texto y guárdalo; pega uno para restaurar)</label>' +
     '<textarea id="bk" style="min-height:140px;font-size:11px"></textarea>' +
     '<div class="chips"><button class="b" id="bkSel">seleccionar todo</button><button class="b" id="bkRestore">restaurar desde el texto</button></div>' +
@@ -629,6 +632,11 @@ function renderSettings() {
       state.theme = 'custom'; save(); applyTheme(); render(); toast('colores aplicados');
     } catch (e) { $('csErr').textContent = 'Ese texto no es un esquema de colores válido.'; }
   };
+  document.querySelectorAll('[data-pin]').forEach(b => b.onclick = () => {
+    let ok = false;
+    try { ok = window.AndroidStore.pinWidget(b.dataset.pin); } catch (e) {}
+    $('pinErr').textContent = ok ? '' : 'Tu launcher no deja añadirlo desde aquí: mantén pulsado el fondo de la pantalla de inicio > Widgets > Semana.';
+  });
   $('dsToggle').onclick = () => {
     state.daily = { on: !daily().on, times: daily().times };
     if (state.daily.on) try { window.AndroidStore && window.AndroidStore.askNotify && window.AndroidStore.askNotify(); } catch (e) {}
