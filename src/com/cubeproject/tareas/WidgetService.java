@@ -21,6 +21,7 @@ public class WidgetService extends RemoteViewsService {
         private final int id;
         private JSONArray items = new JSONArray();
         private int[] colors;
+        private float rowH = 30f;
 
         Factory(Context c, int id) { this.c = c; this.id = id; }
 
@@ -32,6 +33,7 @@ public class WidgetService extends RemoteViewsService {
             JSONObject d = Widget.data(c);
             items = Widget.items(c, id, d);
             colors = Widget.colors(d);
+            rowH = Widget.prefs(c).getFloat("rh" + id, 30f);
         }
 
         @Override public int getCount() { return items.length(); }
@@ -40,6 +42,8 @@ public class WidgetService extends RemoteViewsService {
         public RemoteViews getViewAt(int i) {
             JSONObject t = items.optJSONObject(i);
             RemoteViews r = Widget.row(c, t != null ? t : new JSONObject(), colors);
+            if (android.os.Build.VERSION.SDK_INT >= 31)
+                r.setViewLayoutHeight(R.id.row, rowH, android.util.TypedValue.COMPLEX_UNIT_DIP);
             r.setOnClickFillInIntent(R.id.row, new Intent().putExtra("k", t != null ? t.optString("k") : ""));
             return r;
         }

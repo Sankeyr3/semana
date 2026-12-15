@@ -13,7 +13,7 @@
     </LinearLayout>
     <ImageView android:id="@+id/sep" android:layout_width="match_parent" android:layout_height="1dp"
         android:layout_marginTop="2dp" android:layout_marginBottom="2dp" android:background="#cccccc" android:importantForAccessibility="no" />
-    <!-- Lista deslizable; su alto se ajusta a un número entero de filas (Android 12+) -->
+    <!-- Lista deslizable que ocupa todo el hueco bajo la cabecera -->
     <FrameLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1">
         <ListView android:id="@+id/list" android:layout_width="match_parent" android:layout_height="match_parent"
             android:paddingStart="10dp" android:paddingEnd="12dp"

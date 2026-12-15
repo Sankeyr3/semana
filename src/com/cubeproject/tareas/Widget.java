@@ -96,7 +96,7 @@ public class Widget extends AppWidgetProvider {
     @Override
     public void onDeleted(Context c, int[] ids) {
         SharedPreferences.Editor e = prefs(c).edit();
-        for (int id : ids) e.remove("mode" + id).remove("n" + id);
+        for (int id : ids) e.remove("mode" + id).remove("n" + id).remove("rh" + id);
         e.apply();
     }
 
@@ -174,22 +174,29 @@ public class Widget extends AppWidgetProvider {
     @Override
     public void onAppWidgetOptionsChanged(Context c, AppWidgetManager m, int id, android.os.Bundle o) { draw(c, m, id); }
 
-    static void draw(Context c, AppWidgetManager m, int id) {
-        JSONObject d = data(c);
-        RemoteViews v;
+    // Alto del widget en dp según el launcher (el mayor de los que informa)
+    static int heightDp(AppWidgetManager m, int id) {
+        android.os.Bundle o = m.getAppWidgetOptions(id);
+        if (o == null) return 0;
+        int h = Math.max(o.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 0), o.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 0));
         if (android.os.Build.VERSION.SDK_INT >= 31) {
-            // Una versión por número de filas; el launcher coge la mayor que cabe en el tamaño real del widget
-            java.util.Map<android.util.SizeF, RemoteViews> map = new java.util.HashMap<>();
-            for (int n = 1; n <= 14; n++) map.put(new android.util.SizeF(40f, 8 + 26 + 5 + 30 * n), build(c, id, d, n));
-            v = new RemoteViews(map);
-        } else {
-            v = build(c, id, d, 0);
+            java.util.ArrayList<android.util.SizeF> sz = o.getParcelableArrayList(AppWidgetManager.OPTION_APPWIDGET_SIZES);
+            if (sz != null) for (android.util.SizeF f : sz) h = Math.max(h, (int) f.getHeight());
         }
-        m.updateAppWidget(id, v);
+        return h;
+    }
+
+    static void draw(Context c, AppWidgetManager m, int id) {
+        // Filas enteras que caben bajo la cabecera (8 márgenes + 26 cabecera + 5 separador); cada fila
+        // se estira un poco para que entre todas llenen el hueco justo, sin pie vacío ni fila cortada
+        int avail = heightDp(m, id) - 8 - 26 - 5;
+        int rows = avail >= 30 ? avail / 30 : 0;
+        prefs(c).edit().putFloat("rh" + id, rows > 0 ? (float) avail / rows : 30f).commit();
+        m.updateAppWidget(id, build(c, id, data(c), rows));
         m.notifyAppWidgetViewDataChanged(id, R.id.list);
     }
 
-    // rows = filas visibles (la lista mide justo eso); 0 = la lista ocupa todo el hueco
+    // rows = filas que se ven (para el +N); la lista ocupa todo el hueco bajo la cabecera
     static RemoteViews build(Context c, int id, JSONObject d, int rows) {
         int[] k = colors(d);
         RemoteViews v = new RemoteViews(c.getPackageName(), R.layout.widget);
@@ -215,8 +222,6 @@ public class Widget extends AppWidgetProvider {
         svc.setData(Uri.parse(svc.toUri(Intent.URI_INTENT_SCHEME)));
         v.setRemoteAdapter(R.id.list, svc);
         v.setEmptyView(R.id.list, R.id.empty);
-        if (rows > 0 && android.os.Build.VERSION.SDK_INT >= 31)
-            v.setViewLayoutHeight(R.id.list, rows * 30, android.util.TypedValue.COMPLEX_UNIT_DIP);
         int mut = android.os.Build.VERSION.SDK_INT >= 31 ? PendingIntent.FLAG_MUTABLE : 0;
         v.setPendingIntentTemplate(R.id.list, PendingIntent.getBroadcast(c, id,
             new Intent(c, Widget.class).setAction(TOGGLE), mut | PendingIntent.FLAG_UPDATE_CURRENT));
