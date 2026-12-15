@@ -193,7 +193,7 @@ public class Widget extends AppWidgetProvider {
         int h = heightDp(m, id);
         if (h > 0) prefs(c).edit().putInt("h" + id, h).commit();
         else h = prefs(c).getInt("h" + id, 0);
-        int avail = h - 8 - 26 - 5;
+        int avail = h - 2 - 8 - 26 - 5; // 2 = borde
         int rows = avail >= 30 ? avail / 30 : 0;
         prefs(c).edit().putFloat("rh" + id, rows > 0 ? (float) avail / rows : 30f).commit();
         m.updateAppWidget(id, build(c, id, data(c), rows));
@@ -204,7 +204,8 @@ public class Widget extends AppWidgetProvider {
     static RemoteViews build(Context c, int id, JSONObject d, int rows) {
         int[] k = colors(d);
         RemoteViews v = new RemoteViews(c.getPackageName(), R.layout.widget);
-        v.setInt(android.R.id.background, "setBackgroundColor", k[0]);
+        v.setInt(android.R.id.background, "setBackgroundColor", k[6]); // borde
+        v.setInt(R.id.inner, "setBackgroundColor", k[0]);
         v.setTextColor(R.id.head, k[2]);
         v.setTextColor(R.id.page, k[2]);
         v.setTextColor(R.id.empty, k[2]);
