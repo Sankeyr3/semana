@@ -172,30 +172,26 @@ public class Widget extends AppWidgetProvider {
 
     static final int ROWS = 4; // filas que caben en el tamaño mínimo del widget
 
-    // Alto real del widget en dp: el mayor de los que informa el launcher
-    static int heightDp(AppWidgetManager m, int id) {
-        android.os.Bundle o = m.getAppWidgetOptions(id);
-        if (o == null) return 0;
-        int h = Math.max(o.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 0), o.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 0));
-        if (android.os.Build.VERSION.SDK_INT >= 31) {
-            java.util.ArrayList<android.util.SizeF> sz = o.getParcelableArrayList(AppWidgetManager.OPTION_APPWIDGET_SIZES);
-            if (sz != null) for (android.util.SizeF f : sz) h = Math.max(h, (int) f.getHeight());
-        }
-        return h;
-    }
-
-    // Cuántas filas enteras caben. Alto fijo: 8 (márgenes) + 26 (cabecera) + 5 (separador) + 30 por fila.
-    static int fit(AppWidgetManager m, int id) {
-        int h = heightDp(m, id);
-        if (h <= 0) return ROWS;
-        return Math.max(1, (h - 8 - 26 - 5) / 30);
-    }
-
     @Override
     public void onAppWidgetOptionsChanged(Context c, AppWidgetManager m, int id, android.os.Bundle o) { draw(c, m, id); }
 
     static void draw(Context c, AppWidgetManager m, int id) {
         JSONObject d = data(c);
+        RemoteViews v;
+        if (android.os.Build.VERSION.SDK_INT >= 31) {
+            // Una versión por número de filas; el launcher coge la mayor que cabe en el tamaño real del widget
+            java.util.Map<android.util.SizeF, RemoteViews> map = new java.util.HashMap<>();
+            for (int n = 1; n <= 14; n++) map.put(new android.util.SizeF(40f, 8 + 26 + 5 + 30 * n), build(c, id, d, n));
+            v = new RemoteViews(map);
+        } else {
+            v = build(c, id, d, 0);
+        }
+        m.updateAppWidget(id, v);
+        m.notifyAppWidgetViewDataChanged(id, R.id.list);
+    }
+
+    // rows = filas visibles (la lista mide justo eso); 0 = la lista ocupa todo el hueco
+    static RemoteViews build(Context c, int id, JSONObject d, int rows) {
         int[] k = colors(d);
         RemoteViews v = new RemoteViews(c.getPackageName(), R.layout.widget);
         v.setInt(android.R.id.background, "setBackgroundColor", k[0]);
@@ -215,19 +211,20 @@ public class Widget extends AppWidgetProvider {
         }
 
         // Lista: se ven las filas que caben enteras; si hay más, se desliza
-        int total = items(c, id, d).length(), rows = fit(m, id);
+        int total = items(c, id, d).length();
         Intent svc = new Intent(c, WidgetService.class).putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id);
         svc.setData(Uri.parse(svc.toUri(Intent.URI_INTENT_SCHEME)));
         v.setRemoteAdapter(R.id.list, svc);
         v.setEmptyView(R.id.list, R.id.empty);
-        if (android.os.Build.VERSION.SDK_INT >= 31)
+        if (rows > 0 && android.os.Build.VERSION.SDK_INT >= 31)
             v.setViewLayoutHeight(R.id.list, rows * 30, android.util.TypedValue.COMPLEX_UNIT_DIP);
         int mut = android.os.Build.VERSION.SDK_INT >= 31 ? PendingIntent.FLAG_MUTABLE : 0;
         v.setPendingIntentTemplate(R.id.list, PendingIntent.getBroadcast(c, id,
             new Intent(c, Widget.class).setAction(TOGGLE), mut | PendingIntent.FLAG_UPDATE_CURRENT));
 
         // Si hay más de las que se ven: "+N" arriba a la derecha
-        v.setViewVisibility(R.id.page, total > rows ? android.view.View.VISIBLE : android.view.View.GONE);
+        boolean more = rows > 0 && total > rows;
+        v.setViewVisibility(R.id.page, more ? android.view.View.VISIBLE : android.view.View.GONE);
         v.setTextViewText(R.id.page, "+" + (total - rows));
 
         PendingIntent open = PendingIntent.getActivity(c, 0,
@@ -236,7 +233,6 @@ public class Widget extends AppWidgetProvider {
         v.setOnClickPendingIntent(android.R.id.background, open);
         v.setOnClickPendingIntent(R.id.head, open);
         v.setOnClickPendingIntent(R.id.empty, open);
-        m.updateAppWidget(id, v);
-        m.notifyAppWidgetViewDataChanged(id, R.id.list);
+        return v;
     }
 }
