@@ -170,8 +170,7 @@ public class Widget extends AppWidgetProvider {
         return v;
     }
 
-    static final int ROWS = 4; // filas que caben en el tamaño mínimo del widget
-
+    
     @Override
     public void onAppWidgetOptionsChanged(Context c, AppWidgetManager m, int id, android.os.Bundle o) { draw(c, m, id); }
 
@@ -181,10 +180,7 @@ public class Widget extends AppWidgetProvider {
         if (android.os.Build.VERSION.SDK_INT >= 31) {
             // Una versión por número de filas; el launcher coge la mayor que cabe en el tamaño real del widget
             java.util.Map<android.util.SizeF, RemoteViews> map = new java.util.HashMap<>();
-            // Algunos launchers (MIUI/HyperOS con "tamaño de pantalla" cambiado) informan el tamaño con la
-            // densidad de fábrica pero dibujan el widget con la actual: se corrige con ese factor.
-            float f = (float) c.getResources().getDisplayMetrics().densityDpi / android.util.DisplayMetrics.DENSITY_DEVICE_STABLE;
-            for (int n = 1; n <= 14; n++) map.put(new android.util.SizeF(40f * f, (8 + 26 + 5 + 30 * n) * f), build(c, id, d, n));
+            for (int n = 1; n <= 14; n++) map.put(new android.util.SizeF(40f, 8 + 26 + 5 + 30 * n), build(c, id, d, n));
             v = new RemoteViews(map);
         } else {
             v = build(c, id, d, 0);
