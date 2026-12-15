@@ -27,8 +27,8 @@ public class WidgetConfig extends Activity {
     }
 
     private void askCount() {
-        // De 1 a 4 (no caben más sin deslizar)
-        String[] opts = new String[Widget.ROWS];
+        // De 1 a 10; se ven las que quepan enteras según el alto del widget
+        String[] opts = new String[Widget.MAX];
         for (int i = 0; i < opts.length; i++) opts[i] = String.valueOf(i + 1);
         new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Light_Dialog_Alert)
             .setTitle("Cuántas pendientes")

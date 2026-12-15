@@ -170,7 +170,19 @@ public class Widget extends AppWidgetProvider {
         return v;
     }
 
-    static final int ROWS = 4; // como mucho 4 tareas visibles, sin scroll
+    static final int ROWS = 4; // filas que caben en el tamaño mínimo del widget
+
+    // Cuántas filas enteras caben en la altura actual del widget (sin scroll y sin filas cortadas).
+    // Alto fijo: 8 (márgenes) + 26 (cabecera) + 5 (separador) + 30 por fila.
+    static int fit(AppWidgetManager m, int id) {
+        android.os.Bundle o = m.getAppWidgetOptions(id);
+        int h = o != null ? o.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 0) : 0; // alto en vertical
+        if (h <= 0) return ROWS;
+        return Math.max(1, (h - 8 - 26 - 5) / 30);
+    }
+
+    @Override
+    public void onAppWidgetOptionsChanged(Context c, AppWidgetManager m, int id, android.os.Bundle o) { draw(c, m, id); }
 
     static void draw(Context c, AppWidgetManager m, int id) {
         JSONObject d = data(c);
@@ -193,7 +205,7 @@ public class Widget extends AppWidgetProvider {
         }
 
         JSONArray items = items(c, id, d);
-        int total = items.length(), shown = Math.min(total, ROWS);
+        int total = items.length(), shown = Math.min(total, fit(m, id));
         v.removeAllViews(R.id.rows);
         for (int i = 0; i < shown; i++) {
             JSONObject t = items.optJSONObject(i);
