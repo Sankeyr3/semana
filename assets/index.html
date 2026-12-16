@@ -98,8 +98,8 @@ main { flex: 1; overflow-y: auto; padding: 4px 16px 90px; }
   -webkit-user-select: none; user-select: none; -webkit-touch-callout: none;
 }
 .task, .day-h, .empty-day { transition: transform .15s ease; }
-.task.pressing { background: var(--soft); }
-.task.dragging {
+.task.pressing, .dlrow.pressing { background: var(--soft); }
+.task.dragging, .dlrow.dragging {
   position: fixed; z-index: 30; padding-inline: 8px; pointer-events: none; transition: none;
   background: var(--soft); outline: 1px solid var(--accent); box-shadow: 0 6px 18px rgba(0,0,0,.25);
 }
@@ -511,10 +511,11 @@ function renderWeek() {
       '<span class="cnt">' + (list.length ? dn + '/' + list.length : '') + '</span>' +
       '<button class="b mut add" data-add="' + d + '" aria-label="Añadir tarea el ' + fmtShort(d) + '">+</button></div>';
     // El día de la fecha límite la tarea sale también, en rojo; marcarla aquí la marca hecha (tocar el texto la edita)
+    // y arrastrarla a otro día cambia la fecha límite
     const dls = state.tasks.filter(t => t.deadline === d);
     for (const t of dls) {
       const k = t.id + '|' + t.date, ok = !!state.done[k];
-      html += '<div class="dlrow' + (ok ? ' ok' : '') + '"><button class="chk" data-chk="' + k + '" aria-label="Marcar hecha">' + (ok ? '✓' : '') + '</button>' +
+      html += '<div class="dlrow' + (ok ? ' ok' : '') + '" data-dl="' + t.id + '"><button class="chk" data-chk="' + k + '" aria-label="Marcar hecha">' + (ok ? '✓' : '') + '</button>' +
         '<div class="body" data-edit="' + t.id + '">' + esc(t.title) + '</div></div>';
     }
     if (!list.length && !dls.length) html += '<div class="empty-day">libre</div>';
@@ -1059,7 +1060,7 @@ function startDrag(row, y, x) {
   Object.assign(row.style, { left: r.left + 'px', top: r.top + 'px', width: r.width + 'px' });
   row.classList.add('dragging');
   document.body.append(row);
-  drag = { row, ph, key: row.dataset.key, x, y, y0: y, edgeSince: 0, edge: null, moved: false, dy: y - r.top };
+  drag = { row, ph, key: row.dataset.key, dl: row.dataset.dl, x, y, y0: y, edgeSince: 0, edge: null, moved: false, dy: y - r.top };
   markDropDay();
   try { navigator.vibrate && navigator.vibrate(25); } catch (e) {}
   autoScroll();
@@ -1075,6 +1076,11 @@ function dragMove(y, x) {
   if (Math.abs(y - drag.y0) > 10) drag.moved = true;
   drag.row.style.top = (y - drag.dy) + 'px';
   const day = dayAt(y);
+  // La roja de fecha límite va siempre arriba del día, justo bajo la cabecera
+  if (drag.dl) {
+    if (drag.ph.parentElement === day) return;
+    return flip(() => { day.querySelector('.day-h').after(drag.ph); markDropDay(); });
+  }
   const before = [...day.querySelectorAll('.task')].find(r => { const b = r.getBoundingClientRect(); return y < b.top + b.height / 2; }) || null;
   if (drag.ph.parentElement === day && drag.ph.nextElementSibling === before) return;
   flip(() => { before ? before.before(drag.ph) : day.append(drag.ph); markDropDay(); });
@@ -1084,7 +1090,7 @@ function markDropDay() {
 }
 // Anima el cambio de posición de lo que se desplaza al mover el hueco
 function flip(mutate) {
-  const els = [...$('main').querySelectorAll('.task, .day-h, .empty-day')];
+  const els = [...$('main').querySelectorAll('.task, .dlrow, .day-h, .empty-day')];
   const before = els.map(el => el.getBoundingClientRect().top);
   mutate();
   els.forEach((el, i) => {
@@ -1118,6 +1124,7 @@ function edgeWeek() {
     changeWeek(addDays(weekStart, 7 * side));
     // Al redibujar, la tarea que arrastras vuelve a salir en su día: se quita, la tienes en el dedo
     $('main').querySelectorAll('.task').forEach(r => { if (r.dataset.key === drag.key) r.remove(); });
+    if (drag.dl) $('main').querySelectorAll('.dlrow').forEach(r => { if (r.dataset.dl === drag.dl) r.remove(); });
     try { navigator.vibrate && navigator.vibrate(15); } catch (e) {}
     dragMove(drag.y);
   }
@@ -1125,13 +1132,14 @@ function edgeWeek() {
 function dragEnd() {
   if (!drag) return;
   const eh = document.querySelector('.edge-hint'); if (eh) eh.remove();
-  const { row, ph, key, moved } = drag;
+  const { row, ph, key, moved } = drag, drag_dl = drag.dl;
   // Mantener pulsado sin mover = toque lento: la tarea vuelve a su sitio y se abre el menú
   if (!moved) {
     drag = null;
     ph.replaceWith(row); row.classList.remove('dragging');
     Object.assign(row.style, { left: '', top: '', width: '' });
     $('main').querySelectorAll('.day.drop').forEach(d => d.classList.remove('drop'));
+    if (drag_dl) return; // la roja no se selecciona
     if (sel) selToggle(key); else selStart(key);
     selAt = Date.now(); selAtKey = key;
     return;
@@ -1143,6 +1151,12 @@ function dragEnd() {
     state.pendOrder = [...new Set(ids)]; save(); return render();
   }
   const day = ph.closest('.day');
+  if (drag_dl) {
+    ph.remove(); row.remove();
+    const t = state.tasks.find(x => x.id === drag_dl), to = day.dataset.date;
+    if (t && t.deadline !== to) { t.deadline = to; save(); toast('fecha límite: ' + DN[isoDow(to)] + ' ' + fmtShort(to)); }
+    return render();
+  }
   const keys = [...day.querySelectorAll('.task, .task-ph')].filter(el => el === ph || el.dataset.key !== key).map(el => el === ph ? key : el.dataset.key);
   ph.remove(); row.remove();
   moveTask(key, day.dataset.date, keys);
@@ -1186,7 +1200,7 @@ function moveDone(from, to) {
 
 const mainEl = $('main');
 mainEl.addEventListener('touchstart', e => {
-  const row = e.target.closest('.task'); if (!row || e.touches.length > 1) return pressCancel();
+  const row = e.target.closest('.task, .dlrow'); if (!row || e.touches.length > 1) return pressCancel();
   pressStart(row, e.touches[0].clientX, e.touches[0].clientY);
 }, { passive: true });
 // En document y no en #main: al despegarse, la tarea sale de #main y los toques siguen yendo a ella
@@ -1200,14 +1214,14 @@ document.addEventListener('touchcancel', () => { pressCancel(); dragEnd(); });
 // Ratón (para probar en ordenador)
 mainEl.addEventListener('mousedown', e => {
   if (e.button !== 0 || ('ontouchstart' in window && e.sourceCapabilities && e.sourceCapabilities.firesTouchEvents)) return;
-  const row = e.target.closest('.task'); if (row) pressStart(row, e.clientX, e.clientY);
+  const row = e.target.closest('.task, .dlrow'); if (row) pressStart(row, e.clientX, e.clientY);
 });
 window.addEventListener('mousemove', e => {
   if (drag) return dragMove(e.clientY, e.clientX);
   if (press && Math.hypot(e.clientX - press.x, e.clientY - press.y) > 10) pressCancel();
 });
 window.addEventListener('mouseup', () => { pressCancel(); dragEnd(); });
-mainEl.addEventListener('contextmenu', e => { if (e.target.closest('.task')) e.preventDefault(); });
+mainEl.addEventListener('contextmenu', e => { if (e.target.closest('.task, .dlrow')) e.preventDefault(); });
 // Tras arrastrar, que el toque no marque la tarea ni abra el editor
 mainEl.addEventListener('click', e => {
   if (dragEndedAt > Date.now() - 400) { e.stopPropagation(); e.preventDefault(); }
