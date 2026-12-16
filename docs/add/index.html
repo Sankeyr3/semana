@@ -21,7 +21,7 @@
 <script>
 // Solo pasa a la app lo que va tras el # (no se envía a ningún servidor)
 var j = decodeURIComponent(location.hash.slice(1));
-try { document.getElementById('t').textContent = JSON.parse(j).title; } catch (e) {}
+try { var x = JSON.parse(j); document.getElementById('t').textContent = Array.isArray(x) ? x.map(function (t) { return t.title; }).join(', ') : x.title; } catch (e) {}
 var url = 'intent://add?j=' + encodeURIComponent(j) + '#Intent;scheme=semana;package=com.cubeproject.tareas;end';
 document.getElementById('go').href = url;
 if (j) location.href = url;

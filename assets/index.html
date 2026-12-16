@@ -1199,12 +1199,14 @@ window.checkLink = () => {
   let raw = '';
   try { raw = window.AndroidStore && window.AndroidStore.takeLink ? window.AndroidStore.takeLink() : ''; } catch (e) {}
   if (!raw) return;
-  let task = null;
-  try { task = linkTask(JSON.parse(raw)); } catch (e) {}
-  if (!task) return toast('el enlace no es una tarea válida');
-  if (state.tasks.some(x => x.id === task.id)) return toast('ya estaba añadida: ' + task.title);
-  state.tasks.push(task); save(); if (!ed) render();
-  toast('añadida: ' + task.title);
+  // Un enlace puede traer una tarea o una lista de tareas
+  let list = [];
+  try { list = [].concat(JSON.parse(raw)).map(linkTask); } catch (e) {}
+  if (!list.length || list.some(t => !t)) return toast('el enlace no es una tarea válida');
+  const added = list.filter(t => !state.tasks.some(x => x.id === t.id));
+  if (!added.length) return toast(list.length === 1 ? 'ya estaba añadida: ' + list[0].title : 'ya estaban añadidas');
+  state.tasks.push(...added); save(); if (!ed) render();
+  toast(added.length === 1 ? 'añadida: ' + added[0].title : added.length + ' tareas añadidas');
 };
 
 // Botón atrás de Android
