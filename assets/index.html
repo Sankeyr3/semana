@@ -1178,6 +1178,35 @@ $('main').addEventListener('touchend', e => {
   if (Math.abs(dx) > 70 && Math.abs(dx) > Math.abs(dy) * 1.5) (dx < 0 ? $('next') : $('prev')).click();
 });
 
+// Tarea recibida por enlace (Claude lo manda por Telegram): semana://add?j={"title":..,"date":"2026-12-25",..}
+function linkTask(t) {
+  const D = /^\d{4}-\d{2}-\d{2}$/, T = /^\d{2}:\d{2}$/;
+  if (!t || !t.title) return null;
+  const task = { id: t.id ? String(t.id) : uid(), title: String(t.title), notes: t.notes ? String(t.notes) : '', time: T.test(t.time || '') ? t.time : '',
+    notify: T.test(t.notify || ''), notifyTime: T.test(t.notify || '') ? t.notify : '' };
+  if (t.days) {
+    const days = [].concat(t.days).map(Number).filter(n => n >= 1 && n <= 7);
+    if (!days.length || !D.test(t.start || '')) return null;
+    return Object.assign(task, { kind: 'repeat', days: [...new Set(days)].sort(), every: t.every > 1 ? t.every | 0 : 1, start: t.start, end: D.test(t.end || '') ? t.end : '' });
+  }
+  if (!D.test(t.date || '') && !t.pending) return null;
+  Object.assign(task, { kind: 'once', date: D.test(t.date || '') ? t.date : '' });
+  if (t.pending) task.pending = true;
+  if (D.test(t.deadline || '')) task.deadline = t.deadline;
+  return task;
+}
+window.checkLink = () => {
+  let raw = '';
+  try { raw = window.AndroidStore && window.AndroidStore.takeLink ? window.AndroidStore.takeLink() : ''; } catch (e) {}
+  if (!raw) return;
+  let task = null;
+  try { task = linkTask(JSON.parse(raw)); } catch (e) {}
+  if (!task) return toast('el enlace no es una tarea válida');
+  if (state.tasks.some(x => x.id === task.id)) return toast('ya estaba añadida: ' + task.title);
+  state.tasks.push(task); save(); if (!ed) render();
+  toast('añadida: ' + task.title);
+};
+
 // Botón atrás de Android
 // Lo marcado desde el widget se guarda en el archivo; al volver a la app se recarga
 window.reloadState = () => { load(); render(); scheduleAlarms(); updateWidget(); };
@@ -1192,7 +1221,7 @@ window.handleBack = () => {
 document.addEventListener('visibilitychange', () => { if (!document.hidden && !ed) render(); });
 try { const mq = matchMedia('(prefers-color-scheme: dark)'); mq.addEventListener ? mq.addEventListener('change', applyTheme) : mq.addListener(applyTheme); } catch (e) {}
 
-load(); applyTheme(); render.scrollToday = true; render(); scheduleAlarms(); updateWidget();
+load(); applyTheme(); render.scrollToday = true; render(); scheduleAlarms(); updateWidget(); checkLink();
 </script>
 </body>
 </html>

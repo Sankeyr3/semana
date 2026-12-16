@@ -1,7 +1,9 @@
 package com.cubeproject.tareas;
 
 import android.app.Activity;
+import android.content.Intent;
 import android.graphics.Color;
+import android.net.Uri;
 import android.os.Bundle;
 import android.view.View;
 import android.webkit.JavascriptInterface;
@@ -16,6 +18,8 @@ import java.nio.charset.StandardCharsets;
 
 public class MainActivity extends Activity {
     private WebView web;
+    // Tarea recibida por enlace, esperando a que la web la recoja con takeLink()
+    private volatile String link;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -30,6 +34,7 @@ public class MainActivity extends Activity {
         web.addJavascriptInterface(new Store(), "AndroidStore");
         setContentView(web);
         Alarms.channel(this);
+        link = linkOf(getIntent());
         web.loadUrl("file:///android_asset/index.html");
         Updater.check(this);
     }
@@ -42,6 +47,24 @@ public class MainActivity extends Activity {
             Widget.prefs(this).edit().putBoolean("dirty", false).apply();
             web.evaluateJavascript("window.reloadState && window.reloadState()", null);
         }
+    }
+
+    // Enlace tocado con la app ya abierta
+    @Override
+    protected void onNewIntent(Intent i) {
+        super.onNewIntent(i);
+        String l = linkOf(i);
+        if (l == null) return;
+        link = l;
+        web.evaluateJavascript("window.checkLink && window.checkLink()", null);
+    }
+
+    // semana://add?j={...}  o  https://sankeyr3.github.io/semana/add/#{...}
+    private static String linkOf(Intent i) {
+        Uri u = i == null ? null : i.getData();
+        if (u == null) return null;
+        String j = u.getQueryParameter("j");
+        return j != null ? j : u.getFragment();
     }
 
     @Override
@@ -106,6 +129,13 @@ public class MainActivity extends Activity {
         }
 
         // Datos ya calculados para el widget de la pantalla de inicio
+        @JavascriptInterface
+        public String takeLink() {
+            String l = link;
+            link = null;
+            return l == null ? "" : l;
+        }
+
         @JavascriptInterface
         public void setWidget(String json) { Widget.save(MainActivity.this, json); }
 
