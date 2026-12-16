@@ -197,7 +197,7 @@ textarea { min-height: 70px; resize: vertical; }
 }
 .menu .b { border: 0; text-align: left; padding: 11px 14px; }
 .menu .b + .b { border-top: 1px dashed var(--line); }
-.task.menu-on { background: var(--soft); }
+.task.menu-on, .dlrow.menu-on { background: var(--soft); }
 .edge-hint { position: fixed; top: 0; bottom: 0; width: 6px; background: var(--accent); opacity: .7; z-index: 30; pointer-events: none; }
 .task.flash { animation: flash 1.2s ease; }
 @keyframes flash { 0%, 60% { background: var(--soft); outline: 1px solid var(--accent); } }
@@ -510,13 +510,13 @@ function renderWeek() {
       '<div class="day-h"><span class="dn">' + DN[i + 1] + '</span><span class="dd">' + fmtShort(d) + '</span>' +
       '<span class="cnt">' + (list.length ? dn + '/' + list.length : '') + '</span>' +
       '<button class="b mut add" data-add="' + d + '" aria-label="Añadir tarea el ' + fmtShort(d) + '">+</button></div>';
-    // El día de la fecha límite la tarea sale también, en rojo; marcarla aquí la marca hecha (tocar el texto la edita)
+    // El día de la fecha límite la tarea sale también, en rojo; marcarla aquí la marca hecha (tocar el texto abre el menú)
     // y arrastrarla a otro día cambia la fecha límite
     const dls = state.tasks.filter(t => t.deadline === d);
     for (const t of dls) {
       const k = t.id + '|' + t.date, ok = !!state.done[k];
       html += '<div class="dlrow' + (ok ? ' ok' : '') + '" data-dl="' + t.id + '"><button class="chk" data-chk="' + k + '" aria-label="Marcar hecha">' + (ok ? '✓' : '') + '</button>' +
-        '<div class="body" data-edit="' + t.id + '">' + esc(t.title) + '</div></div>';
+        '<div class="body" data-open="' + k + '">' + esc(t.title) + '</div></div>';
     }
     if (!list.length && !dls.length) html += '<div class="empty-day">libre</div>';
     for (const t of list) {
@@ -905,7 +905,7 @@ function openMenu(key, anchor) {
   fb.hidden = !state.failed[key] && past && !state.done[key] && !(mt && mt.pending);
   const db = $('menu').querySelector('[data-menu=del]');
   db.classList.remove('on'); delete db.dataset.confirm; db.textContent = 'borrar';
-  const m = $('menu'), row = anchor.closest('.task'), r = row.getBoundingClientRect();
+  const m = $('menu'), row = anchor.closest('.task, .dlrow'), r = row.getBoundingClientRect();
   row.classList.add('menu-on');
   m.hidden = false;
   const below = r.bottom + 4, fits = below + m.offsetHeight < innerHeight - 8;
@@ -916,7 +916,7 @@ function openMenu(key, anchor) {
 function closeMenu() {
   if ($('menu').hidden) return;
   $('menu').hidden = true;
-  document.querySelectorAll('.task.menu-on').forEach(r => r.classList.remove('menu-on'));
+  document.querySelectorAll('.menu-on').forEach(r => r.classList.remove('menu-on'));
   menuKey = null;
 }
 // Un toque fuera cierra el menú (y tocar la misma tarea otra vez no lo reabre)
