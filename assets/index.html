@@ -132,7 +132,7 @@ main { flex: 1; overflow-y: auto; padding: 4px 16px 90px; }
 .fab .hint { color: var(--muted); font-size: 12px; }
 /* Selección múltiple: barra encima de la de abajo */
 .selbar { z-index: 11; }
-.task.sel { background: var(--soft); outline: 2px solid var(--accent); outline-offset: -2px; }
+.task.sel { padding-inline: 8px; background: var(--soft); outline: 1px solid var(--accent); box-shadow: 0 6px 18px rgba(0,0,0,.25); z-index: 1; } /* como al arrastrar */
 
 /* Lista de recurrentes */
 .sec-h { color: var(--muted); padding: 14px 0 6px; }
