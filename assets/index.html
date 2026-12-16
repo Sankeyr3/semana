@@ -130,6 +130,9 @@ main { flex: 1; overflow-y: auto; padding: 4px 16px 90px; }
 .fab .b { font-weight: 700; }
 .fab #addBtn { background: var(--accent); color: var(--accent-fg); border-color: var(--accent); padding: 8px 14px; }
 .fab .hint { color: var(--muted); font-size: 12px; }
+/* Selección múltiple: barra encima de la de abajo */
+.selbar { z-index: 11; }
+.task.sel { background: var(--soft); outline: 2px solid var(--accent); outline-offset: -2px; }
 
 /* Lista de recurrentes */
 .sec-h { color: var(--muted); padding: 14px 0 6px; }
@@ -233,6 +236,11 @@ textarea { min-height: 70px; resize: vertical; }
     <span class="hint" id="hint"></span>
     <button class="b" id="addBtn">+ tarea</button>
   </div>
+</div>
+<div class="fab selbar" id="selBar" hidden>
+  <button class="b" id="selX" aria-label="Quitar selección">✕</button>
+  <span class="hint" id="selN"></span>
+  <button class="b danger" id="selDel">borrar</button>
 </div>
 <div class="sheet" id="sheet" hidden></div>
 <div class="menu" id="menu" hidden>
@@ -483,6 +491,8 @@ function render() {
   else if (tab === 'pend') renderPend();
   else if (tab === 'rules') renderRules();
   else renderSettings();
+  if (sel && tab !== 'week' && tab !== 'pend') sel = null;
+  selDraw();
 }
 
 function renderWeek() {
@@ -933,13 +943,46 @@ $('menu').addEventListener('click', e => {
   }
   else if (b.dataset.menu === 'del') {
     // Solo ese día: la puntual se borra; de una fija se quita ese día y el resto de la serie sigue
-    const t = state.tasks.find(x => x.id === id);
-    if (t.kind === 'repeat') { state.skip[key] = 1; delete state.done[key]; delete state.failed[key]; save(); }
-    else removeTask(id);
-    render(); toast('borrada de este día');
+    delKey(key); save(); render(); toast('borrada de este día');
   }
   else duplicateTask(id, d);
 });
+// Solo ese día: la puntual se borra; de una fija se quita ese día y el resto de la serie sigue
+function delKey(key) {
+  const [id] = key.split('|'), t = state.tasks.find(x => x.id === id);
+  if (!t) return;
+  if (t.kind === 'repeat') { state.skip[key] = 1; delete state.done[key]; delete state.failed[key]; }
+  else removeTask(id);
+}
+
+// ---------- Selección múltiple: mantener pulsado sin mover selecciona; luego cada toque suma o quita ----------
+// Mantener pulsado y arrastrar sigue moviendo la tarea como siempre
+let sel = null, selAt = 0, selAtKey = null;
+function selStart(key) { closeMenu(); sel = new Set([key]); selDraw(); try { navigator.vibrate && navigator.vibrate(15); } catch (e) {} }
+function selToggle(key) { if (sel.has(key)) sel.delete(key); else sel.add(key); if (!sel.size) sel = null; selDraw(); }
+function selDraw() {
+  document.querySelectorAll('.task').forEach(r => r.classList.toggle('sel', !!sel && sel.has(r.dataset.key)));
+  $('selBar').hidden = !sel;
+  if (!sel) return;
+  $('selN').textContent = sel.size + (sel.size === 1 ? ' seleccionada' : ' seleccionadas');
+  const d = $('selDel'); delete d.dataset.confirm; d.classList.remove('on'); d.textContent = 'borrar';
+}
+$('selX').onclick = () => { sel = null; selDraw(); };
+$('selDel').onclick = () => {
+  const d = $('selDel');
+  if (!d.dataset.confirm) { d.dataset.confirm = 1; d.classList.add('on'); d.textContent = '¿seguro? pulsa otra vez'; return; }
+  const n = sel.size;
+  for (const key of sel) delKey(key);
+  sel = null; save(); render(); toast(n === 1 ? 'borrada' : n + ' borradas');
+};
+// Con selección activa, tocar una tarea la selecciona o la quita (no marca ni abre el menú)
+$('main').addEventListener('click', e => {
+  const row = sel && e.target.closest('.task'); if (!row) return;
+  e.stopPropagation(); e.preventDefault();
+  if (Date.now() - selAt < 600 && row.dataset.key === selAtKey) return; // el click que llega al soltar tras mantener pulsado
+  selToggle(row.dataset.key);
+}, true);
+
 // Copia exacta como tarea puntual el mismo día, justo debajo; desde ahí se puede arrastrar a otro día
 function duplicateTask(id, d) {
   const t = state.tasks.find(x => x.id === id), to = d, nid = uid();
@@ -1089,7 +1132,8 @@ function dragEnd() {
     ph.replaceWith(row); row.classList.remove('dragging');
     Object.assign(row.style, { left: '', top: '', width: '' });
     $('main').querySelectorAll('.day.drop').forEach(d => d.classList.remove('drop'));
-    openMenu(key, row); menuOpenedAt = Date.now();
+    if (sel) selToggle(key); else selStart(key);
+    selAt = Date.now(); selAtKey = key;
     return;
   }
   drag = null; dragEndedAt = Date.now();
@@ -1214,6 +1258,7 @@ window.checkLink = () => {
 window.reloadState = () => { load(); render(); scheduleAlarms(); updateWidget(); };
 window.handleBack = () => {
   if (!$('menu').hidden) { closeMenu(); return true; }
+  if (sel) { sel = null; selDraw(); return true; }
   if (ed) { closeEditor(); return true; }
   if (tab !== 'week') { tab = 'week'; render(); return true; }
   return false;
