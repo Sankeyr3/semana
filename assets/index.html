@@ -142,6 +142,8 @@ main { flex: 1; overflow-y: auto; padding: 4px 16px 90px; }
 .dlrow .chk { border-color: var(--warn); }
 .dlrow.ok .chk { background: var(--accent); border-color: var(--accent); color: var(--accent-fg); } /* hecha: el mismo check que las demás */
 .dlrow.ok .body { opacity: .55; text-decoration: line-through; }
+.dlrow.no .chk { background: var(--warn); border-color: var(--warn); color: #ffffff; } /* no hecha: la ✕ como en las demás */
+.dlrow.no .body { opacity: .55; }
 .task .dl { color: var(--warn); font-size: 12px; font-weight: 700; white-space: nowrap; padding-top: 2px; font-variant-numeric: tabular-nums; }
 .rule { padding: 10px 0; border-bottom: 1px dashed var(--line); cursor: pointer; }
 .rule .ttl { font-weight: 700; overflow-wrap: anywhere; }
@@ -514,8 +516,8 @@ function renderWeek() {
     // y arrastrarla a otro día cambia la fecha límite
     const dls = state.tasks.filter(t => t.deadline === d);
     for (const t of dls) {
-      const k = t.id + '|' + t.date, ok = !!state.done[k];
-      html += '<div class="dlrow' + (ok ? ' ok' : '') + '" data-dl="' + t.id + '"><button class="chk" data-chk="' + k + '" aria-label="Marcar hecha">' + (ok ? '✓' : '') + '</button>' +
+      const k = t.id + '|' + t.date, ok = !!state.done[k], no = !ok && !!state.failed[k];
+      html += '<div class="dlrow' + (ok ? ' ok' : no ? ' no' : '') + '" data-dl="' + t.id + '"><button class="chk" data-chk="' + k + '" aria-label="Marcar hecha">' + (ok ? '✓' : no ? '✕' : '') + '</button>' +
         '<div class="body" data-open="' + k + '">' + esc(t.title) + '</div></div>';
     }
     if (!list.length && !dls.length) html += '<div class="empty-day">libre</div>';
