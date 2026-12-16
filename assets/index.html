@@ -879,7 +879,9 @@ $('sheet').addEventListener('click', e => {
 });
 
 $('main').addEventListener('click', e => {
-  const el = e.target.closest('[data-chk],[data-open],[data-add],[data-edit],[data-theme-set],[data-oldtog]'); if (!el) return;
+  // Tocar en cualquier parte de la tarea (también los márgenes, el hueco junto a la casilla o la fecha límite) abre el menú
+  const row = e.target.closest('.task, .dlrow');
+  const el = e.target.closest('[data-chk],[data-open],[data-add],[data-edit],[data-theme-set],[data-oldtog]') || (row && row.querySelector('[data-open],[data-edit]')); if (!el) return;
   if (el.dataset.oldtog) { showOld = !showOld; return render(); }
   if (el.dataset.chk) {
     const k = el.dataset.chk;
