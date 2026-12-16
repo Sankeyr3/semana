@@ -1050,11 +1050,12 @@ const LONG_MS = 380;
 function pressStart(row, x, y) {
   if ((tab !== 'week' && tab !== 'pend') || row.closest('#oldPend')) return;
   pressCancel(); dragEnd();
-  press = { row, x, y, timer: setTimeout(() => { row.classList.remove('pressing'); startDrag(row, y, x); }, LONG_MS) };
-  row.classList.add('pressing');
+  press = { row, x, y, timer: setTimeout(() => { row.classList.remove('pressing'); startDrag(row, y, x); }, LONG_MS),
+    // El sombreado de "pulsando" solo si mantienes: en un toque normal sale a la vez que el menú y no parece que tarde
+    hl: setTimeout(() => row.classList.add('pressing'), 160) };
 }
 function pressCancel() {
-  if (press) { clearTimeout(press.timer); press.row.classList.remove('pressing'); press = null; }
+  if (press) { clearTimeout(press.timer); clearTimeout(press.hl); press.row.classList.remove('pressing'); press = null; }
 }
 function startDrag(row, y, x) {
   press = null; closeMenu();
