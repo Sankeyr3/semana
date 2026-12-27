@@ -707,35 +707,35 @@ function drawEditor() {
   const { f } = ed, isRep = f.kind === 'repeat', existing = !!ed.id;
   const repOcc = existing && isRep && ed.occ;
   let h = '<header><h2>' + (existing ? 'Editar tarea' : 'Nueva tarea') + '</h2><button class="b" id="eClose">cerrar</button></header><div class="form">';
-  h += '<div class="field"><label for="fTitle">qué</label><input type="text" id="fTitle" maxlength="120" placeholder="ej. gimnasio" value="' + esc(f.title) + '"></div>';
+  h += '<div class="field"><input type="text" id="fTitle" aria-label="tarea" maxlength="120" placeholder="ej. gimnasio" value="' + esc(f.title) + '"></div>';
   if (!existing || !repOcc || ed.scope === 'series' || true) {
-    h += '<div class="field"><span class="lab">tipo</span><div class="chips">' +
+    h += '<div class="field"><div class="chips">' +
       '<button class="b' + (!isRep ? ' on' : '') + '" data-kind="once"' + (repOcc && ed.scope === 'one' ? ' disabled' : '') + '>puntual</button>' +
-      '<button class="b' + (isRep ? ' on' : '') + '" data-kind="repeat"' + (repOcc && ed.scope === 'one' ? ' disabled' : '') + '>fija (se repite)</button></div></div>';
+      '<button class="b' + (isRep ? ' on' : '') + '" data-kind="repeat"' + (repOcc && ed.scope === 'one' ? ' disabled' : '') + '>fija</button></div></div>';
   }
   if (repOcc) {
     h += '<div class="field"><span class="lab">cambiar</span><div class="chips">' +
       '<button class="b' + (ed.scope === 'series' ? ' on' : '') + '" data-scope="series">todas las semanas</button>' +
       '<button class="b' + (ed.scope === 'one' ? ' on' : '') + '" data-scope="one">solo el ' + DN[isoDow(ed.occ)] + ' ' + fmtShort(ed.occ) + '</button></div></div>';
   }
-  h += '<div class="row"><div class="field"><label for="fTime">hora (opcional)</label><input type="time" id="fTime" value="' + esc(f.time) + '"></div>';
+  h += '<div class="row"><div class="field"><label for="fTime">hora</label><input type="time" id="fTime" value="' + esc(f.time) + '"></div>';
   if (!isRep || (repOcc && ed.scope === 'one')) {
     h += '<div class="field"><label for="fDate">día</label><input type="date" id="fDate" value="' + esc(repOcc && ed.scope === 'one' ? (ed.oneDate || ed.occ) : f.date) + '"></div></div>';
-    if (!repOcc || ed.scope !== 'one') h += '<div class="field"><label for="fDeadline">fecha límite (opcional)</label><input type="date" id="fDeadline" value="' + esc(f.deadline || '') + '"></div>';
+    if (!repOcc || ed.scope !== 'one') h += '<div class="field"><label for="fDeadline">fecha límite</label><input type="date" id="fDeadline" value="' + esc(f.deadline || '') + '"></div>';
   } else {
     h += '</div>';
-    h += '<div class="field"><span class="lab">qué días</span><div class="chips">' +
+    h += '<div class="field"><div class="chips">' +
       [1, 2, 3, 4, 5, 6, 7].map(n => '<button class="b' + (f.days.includes(n) ? ' on' : '') + '" data-day="' + n + '">' + DL[n] + '</button>').join('') + '</div></div>';
     h += '<div class="row"><div class="field"><label for="fEvery">cada</label><select id="fEvery">' +
       [1, 2, 3, 4].map(n => '<option value="' + n + '"' + (f.every === n ? ' selected' : '') + '>' + (n === 1 ? 'semana' : n + ' semanas') + '</option>').join('') + '</select></div>' +
       '<div class="field"><label for="fStart">desde</label><input type="date" id="fStart" value="' + esc(f.start) + '"></div>' +
-      '<div class="field"><label for="fEnd">hasta (opcional)</label><input type="date" id="fEnd" value="' + esc(f.end || '') + '"></div></div>';
+      '<div class="field"><label for="fEnd">hasta</label><input type="date" id="fEnd" value="' + esc(f.end || '') + '"></div></div>';
   }
-  if (!isRep) h += '<div class="field"><span class="lab">si no se hace</span><div class="chips"><button class="b' + (f.pending ? ' on' : '') + '" data-pending="1">' + (f.pending ? '✓ queda pendiente' : 'queda pendiente') + '</button></div></div>';
-  h += '<div class="row"><div class="field"><span class="lab">notificación</span><div class="chips"><button class="b' + (f.notify ? ' on' : '') + '" data-notify="1">' + (f.notify ? '✓ activada' : 'activar') + '</button></div></div>';
+  if (!isRep) h += '<div class="field"><div class="chips"><button class="b' + (f.pending ? ' on' : '') + '" data-pending="1">' + (f.pending ? '✓ ' : '') + 'queda pendiente si no se hace' + '</button></div></div>';
+  h += '<div class="row" style="align-items:flex-end"><div class="field"><div class="chips"><button class="b' + (f.notify ? ' on' : '') + '" data-notify="1">' + (f.notify ? '✓ ' : '') + 'notificación' + '</button></div></div>';
   if (f.notify) h += '<div class="field"><label for="fNotifyTime">hora del aviso</label><input type="time" id="fNotifyTime" value="' + esc(f.notifyTime || '') + '"></div>';
   h += '</div>';
-  h += '<div class="field"><label for="fNotes">notas</label><textarea id="fNotes" maxlength="1000" placeholder="detalles, dirección, qué grabar...">' + esc(f.notes) + '</textarea></div>';
+  h += '<div class="field"><textarea id="fNotes" maxlength="1000" aria-label="notas" placeholder="notas">' + esc(f.notes) + '</textarea></div>';
   h += '<div class="err" id="eErr"></div></div><div class="actions"><div class="chips">';
   if (existing) {
     if (repOcc) h += '<button class="b" id="eSkip">quitar solo este día</button>';
