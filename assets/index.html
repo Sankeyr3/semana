@@ -707,7 +707,7 @@ function drawEditor() {
   const { f } = ed, isRep = f.kind === 'repeat', existing = !!ed.id;
   const repOcc = existing && isRep && ed.occ;
   let h = '<header><h2>' + (existing ? 'Editar tarea' : 'Nueva tarea') + '</h2><button class="b" id="eClose">cerrar</button></header><div class="form">';
-  h += '<div class="field"><input type="text" id="fTitle" aria-label="tarea" maxlength="120" placeholder="ej. gimnasio" value="' + esc(f.title) + '"></div>';
+  h += '<div class="field"><label for="fTitle">tarea</label><input type="text" id="fTitle" maxlength="120" placeholder="ej. gimnasio" value="' + esc(f.title) + '"></div>';
   if (!existing || !repOcc || ed.scope === 'series' || true) {
     h += '<div class="field"><div class="chips">' +
       '<button class="b' + (!isRep ? ' on' : '') + '" data-kind="once"' + (repOcc && ed.scope === 'one' ? ' disabled' : '') + '>puntual</button>' +
