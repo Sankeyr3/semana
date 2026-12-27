@@ -733,7 +733,7 @@ function drawEditor() {
       '<div class="field"><label for="fStart">desde</label><input type="date" id="fStart" value="' + esc(f.start) + '"></div>' +
       '<div class="field"><label for="fEnd">hasta</label><input type="date" id="fEnd" value="' + esc(f.end || '') + '"></div></div>';
   }
-  if (!isRep) h += '<div class="field"><div class="chips"><button class="b' + (f.pending ? ' on' : '') + '" data-pending="1">' + (f.pending ? '✓ ' : '') + 'queda pendiente si no se hace' + '</button></div></div>';
+  if (!isRep) h += '<div class="field"><div class="chips"><button class="b' + (f.pending ? ' on' : '') + '" data-pending="1">' + (f.pending ? '✓ ' : '') + 'pendiente' + '</button></div></div>';
   h += '<div class="row" style="align-items:flex-end"><div class="field"><div class="chips"><button class="b' + (f.notify ? ' on' : '') + '" data-notify="1">' + (f.notify ? '✓ ' : '') + 'notificación' + '</button></div></div>';
   if (f.notify) h += '<div class="field"><label for="fNotifyTime">hora del aviso</label><input type="time" id="fNotifyTime" value="' + esc(f.notifyTime || '') + '"></div>';
   h += '</div>';
