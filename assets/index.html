@@ -718,14 +718,16 @@ function drawEditor() {
       '<button class="b' + (ed.scope === 'series' ? ' on' : '') + '" data-scope="series">todas las semanas</button>' +
       '<button class="b' + (ed.scope === 'one' ? ' on' : '') + '" data-scope="one">solo el ' + DN[isoDow(ed.occ)] + ' ' + fmtShort(ed.occ) + '</button></div></div>';
   }
+  if (isRep && !(repOcc && ed.scope === 'one')) {
+    h += '<div class="field"><div class="chips">' +
+      [1, 2, 3, 4, 5, 6, 7].map(n => '<button class="b' + (f.days.includes(n) ? ' on' : '') + '" data-day="' + n + '">' + DL[n] + '</button>').join('') + '</div></div>';
+  }
   h += '<div class="row"><div class="field"><label for="fTime">hora</label><input type="time" id="fTime" value="' + esc(f.time) + '"></div>';
   if (!isRep || (repOcc && ed.scope === 'one')) {
     h += '<div class="field"><label for="fDate">día</label><input type="date" id="fDate" value="' + esc(repOcc && ed.scope === 'one' ? (ed.oneDate || ed.occ) : f.date) + '"></div></div>';
     if (!repOcc || ed.scope !== 'one') h += '<div class="field"><label for="fDeadline">fecha límite</label><input type="date" id="fDeadline" value="' + esc(f.deadline || '') + '"></div>';
   } else {
     h += '</div>';
-    h += '<div class="field"><div class="chips">' +
-      [1, 2, 3, 4, 5, 6, 7].map(n => '<button class="b' + (f.days.includes(n) ? ' on' : '') + '" data-day="' + n + '">' + DL[n] + '</button>').join('') + '</div></div>';
     h += '<div class="row"><div class="field"><label for="fEvery">cada</label><select id="fEvery">' +
       [1, 2, 3, 4].map(n => '<option value="' + n + '"' + (f.every === n ? ' selected' : '') + '>' + (n === 1 ? 'semana' : n + ' semanas') + '</option>').join('') + '</select></div>' +
       '<div class="field"><label for="fStart">desde</label><input type="date" id="fStart" value="' + esc(f.start) + '"></div>' +
