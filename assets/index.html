@@ -175,7 +175,6 @@ textarea { min-height: 70px; resize: vertical; }
 .sheet .actions { padding: 12px 16px 16px; border-top: 1px dashed var(--line); display: flex; flex-wrap: wrap; gap: 8px 14px; justify-content: space-between; }
 .sheet .actions .b { font-weight: 700; }
 #eSave { background: var(--accent); color: var(--accent-fg); border-color: var(--accent); padding: 8px 18px; margin-left: auto; }
-.note-box { border: 1px dashed var(--line); padding: 8px 10px; color: var(--muted); font-size: 12px; }
 .err { color: var(--warn); font-size: 12px; }
 
 .themes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
@@ -183,7 +182,6 @@ textarea { min-height: 70px; resize: vertical; }
   border: 1px solid var(--line); padding: 12px 10px; cursor: pointer; text-align: left;
   display: flex; align-items: center; gap: 8px; flex-wrap: wrap; background: var(--bg); color: var(--fg);
 }
-.sw small { flex-basis: 100%; font-size: 11px; opacity: .7; }
 .sw .dot { width: 12px; height: 12px; flex: none; border: 1px solid rgba(128,128,128,.6); }
 .sw.on { outline: 2px solid var(--accent); outline-offset: 2px; }
 .ct { display: flex; flex-direction: column; border: 1px solid var(--line); }
@@ -502,7 +500,7 @@ function renderWeek() {
   const thisWeek = weekStart === mondayOf(today);
   $('weeklbl').innerHTML = 'semana ' + isoWeek(weekStart) + (thisWeek ? ' · actual' : '') +
     '<small>' + fmtShort(weekStart) + ' – ' + fmtShort(end) + ' ' + fromStr(end).getFullYear() + '</small>';
-  let html = '', total = 0, doneN = 0, failedN = 0;
+  let html = '', total = 0, doneN = 0;
   for (let i = 0; i < 7; i++) {
     const d = addDays(weekStart, i);
     const list = tasksOn(d);
@@ -524,7 +522,6 @@ function renderWeek() {
     for (const t of list) {
       const done = !!state.done[t.id + '|' + d], failed = !done && (!!state.failed[t.id + '|' + d] || (d < today && !t.pending));
       const pend = !done && !failed && t.pending && d < today;
-      if (failed) failedN++;
       html += '<div class="task' + (done ? ' done' : '') + (failed ? ' failed' : '') + (pend ? ' pend' : '') + '" data-key="' + t.id + '|' + d + '">' +
         '<button class="chk" data-chk="' + t.id + '|' + d + '" aria-label="Marcar hecha">' + (done ? '✓' : failed ? '✕' : '') + '</button>' +
         '<div class="body" data-open="' + t.id + '|' + d + '">' +
@@ -535,7 +532,7 @@ function renderWeek() {
     html += '</section>';
   }
   $('main').innerHTML = html;
-  $('hint').textContent = total ? doneN + '/' + total + ' hechas' + (failedN ? ' · ' + failedN + ' sin hacer' : '') : '';
+  $('hint').textContent = total ? doneN + '/' + total + ' hechas' : '';
   if (thisWeek) {
     const el = document.querySelector('.day.today');
     if (el && render.scrollToday) { el.scrollIntoView({ block: 'start' }); render.scrollToday = false; }
@@ -580,15 +577,14 @@ function renderRules() {
   const today = todayStr();
   const active = reps.filter(t => !t.end || t.end >= today), old = reps.filter(t => t.end && t.end < today);
   const item = t => '<div class="rule" data-edit="' + t.id + '"><div class="ttl">↻ ' + esc(t.title) + '</div><div class="sch">' + esc(schedule(t)) + '</div></div>';
-  let html = '<div class="sec-h">Tareas fijas: se repiten solas cada semana.</div>';
-  html += active.length ? active.map(item).join('') : '<div class="empty">Aún no tienes tareas fijas. Pulsa "+ tarea" y elige "fija" (ej. gimnasio los lunes).</div>';
+  let html = active.length ? active.map(item).join('') : '<div class="empty">Aún no tienes tareas fijas. Pulsa "+ tarea" y elige "fija" (ej. gimnasio los lunes).</div>';
   if (old.length) html += '<div class="sec-h">Terminadas</div>' + old.map(item).join('');
   $('main').innerHTML = html;
   $('hint').textContent = active.length + ' activas';
 }
 
 function customEditor() {
-  return '<div class="field"><span class="lab">colores del tema personalizado (se aplican al momento)</span>' +
+  return '<div class="field"><span class="lab">colores del tema personalizado</span>' +
     '<div class="ct">' + TOKENS.map(([k, l]) =>
       '<div class="ct-row"><input type="color" id="ctc-' + k + '" data-ct="' + k + '" data-ct-col="' + k + '" value="' + state.custom[k] + '" aria-label="' + l + '">' +
       '<label for="cth-' + k + '">' + l + '</label>' +
@@ -604,14 +600,13 @@ function renderSettings() {
     '<div class="field"><span class="lab">tema</span><div>' +
     '</div><div class="themes">' + THEMES.map(t => '<button class="sw' + (state.theme === t.k ? ' on' : '') + '" data-theme-set="' + t.k + '" style="background:' + t.bg + ';color:' + t.fg + '">' +
       '<span class="dot" style="background:' + t.ac + '"></span>' + t.l + '</button>').join('') +
-    '<button class="sw' + (state.theme === 'system' ? ' on' : '') + '" data-theme-set="system">sistema<small>claro/oscuro según el móvil</small></button>' +
+    '<button class="sw' + (state.theme === 'system' ? ' on' : '') + '" data-theme-set="system">sistema</button>' +
     '<button class="sw' + (state.theme === 'custom' ? ' on' : '') + '" data-theme-set="custom"' +
       (state.custom ? ' style="background:' + state.custom.bg + ';color:' + state.custom.fg + '"' : '') + '>' +
-      '<span class="dot" style="background:' + (state.custom ? state.custom.accent : 'transparent') + '"></span>personalizado' +
-      '<small>' + (state.custom ? 'tus colores' : 'crea el tuyo') + '</small></button>' +
+      '<span class="dot" style="background:' + (state.custom ? state.custom.accent : 'transparent') + '"></span>personalizado</button>' +
     '</div></div>' +
     (state.theme === 'custom' && state.custom ? customEditor() : '') +
-    '<div class="field"><label for="cs">esquema de colores (copia este texto para pasarlo; pega uno para usarlo)</label>' +
+    '<div class="field"><label for="cs">esquema de colores</label>' +
     '<textarea id="cs" style="min-height:70px;font-size:11px" spellcheck="false" autocapitalize="off"></textarea>' +
     '<div class="chips"><button class="b" id="csCopy">copiar</button><button class="b" id="csApply">usar estos colores</button></div>' +
     '<div class="err" id="csErr"></div></div>' +
@@ -625,12 +620,10 @@ function renderSettings() {
     (window.AndroidStore && window.AndroidStore.pinWidget ? '<div class="field"><span class="lab">widget en la pantalla de inicio</span><div class="chips">' +
       '<button class="b" data-pin="today">añadir widget de hoy</button><button class="b" data-pin="pend">añadir widget de pendientes</button></div>' +
       '<div class="err" id="pinErr"></div></div>' : '') +
-    '<div class="field"><label for="bk">copia de seguridad (copia este texto y guárdalo; pega uno para restaurar)</label>' +
+    '<div class="field"><label for="bk">copia de seguridad</label>' +
     '<textarea id="bk" style="min-height:140px;font-size:11px"></textarea>' +
     '<div class="chips"><button class="b" id="bkSel">seleccionar todo</button><button class="b" id="bkRestore">restaurar desde el texto</button></div>' +
-    '<div class="err" id="bkErr"></div></div>' +
-    '<div class="field"><span class="lab">datos</span><div class="note-box">' + state.tasks.length + ' tareas guardadas en este móvil (' +
-    state.tasks.filter(t => t.kind === 'repeat').length + ' fijas).</div></div></div>';
+    '<div class="err" id="bkErr"></div></div></div>';
   $('bk').value = JSON.stringify(state);
   // Solo los colores del tema que tengas puesto (sin tareas)
   const scheme = () => JSON.stringify(state.theme === 'custom' && state.custom ? Object.fromEntries(TOKENS.map(([k]) => [k, state.custom[k]])) : themeColors(resolvedPreset()));
