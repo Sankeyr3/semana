@@ -281,7 +281,10 @@ function load() {
   try { raw = window.AndroidStore ? window.AndroidStore.load() : (localStorage.getItem(KEY) || ''); } catch (e) {}
   if (raw) { try { state = Object.assign(state, JSON.parse(raw)); } catch (e) {} }
   for (const m of [state.order, state.orderDow]) for (const k of Object.keys(m || {})) m[k] = [...new Set(m[k])];
+  deadlinesPend();
 }
+// Una tarea con fecha límite siempre es pendiente
+function deadlinesPend() { for (const t of state.tasks) if (t.kind === 'once' && t.deadline) t.pending = true; }
 function save() {
   const raw = JSON.stringify(state);
   try {
@@ -674,7 +677,7 @@ function renderSettings() {
       const s = JSON.parse($('bk').value);
       if (!s || !Array.isArray(s.tasks)) throw 0;
       state = Object.assign({ v: 1, tasks: [], done: {}, failed: {}, skip: {}, order: {}, orderDow: {}, theme: 'light' }, s);
-      save(); applyTheme(); toast('restaurado'); render();
+      deadlinesPend(); save(); applyTheme(); toast('restaurado'); render();
     } catch (e) { $('bkErr').textContent = 'Ese texto no es una copia válida. Pega el texto completo tal como lo copiaste.'; }
   };
   $('hint').textContent = '';
@@ -753,12 +756,20 @@ function readForm() {
   if (v('fTime') !== undefined) f.time = v('fTime');
   if (v('fNotifyTime') !== undefined) f.notifyTime = v('fNotifyTime');
   if (v('fNotes') !== undefined) f.notes = v('fNotes').trim();
-  if (v('fDeadline') !== undefined) f.deadline = v('fDeadline');
+  if (v('fDeadline') !== undefined) { f.deadline = v('fDeadline'); if (f.deadline) f.pending = true; }
   if (v('fDate') !== undefined) { if (ed.scope === 'one' && f.kind === 'repeat') ed.oneDate = v('fDate'); else f.date = v('fDate'); }
   if (v('fEvery') !== undefined) f.every = Number(v('fEvery'));
   if (v('fStart') !== undefined) f.start = v('fStart');
   if (v('fEnd') !== undefined) f.end = v('fEnd');
 }
+
+// Al poner la fecha límite se marca sola "pendiente"
+$('sheet').addEventListener('change', e => {
+  if (e.target.id !== 'fDeadline' || !e.target.value) return;
+  ed.f.pending = true;
+  const b = $('sheet').querySelector('[data-pending]');
+  if (b) { b.classList.add('on'); b.textContent = '✓ pendiente'; }
+});
 
 function closeEditor() { ed = null; $('sheet').hidden = true; $('sheet').innerHTML = ''; }
 
@@ -858,7 +869,11 @@ $('sheet').addEventListener('click', e => {
     if (ed.f.kind === 'repeat' && !ed.id && ed.f.date) { ed.f.start = ed.f.date; ed.f.days = [isoDow(ed.f.date)]; }
     return drawEditor();
   }
-  if (b.dataset.pending) { readForm(); ed.f.pending = !ed.f.pending; return drawEditor(); }
+  if (b.dataset.pending) {
+    readForm();
+    if (ed.f.deadline) toast('con fecha límite siempre es pendiente'); else ed.f.pending = !ed.f.pending;
+    return drawEditor();
+  }
   if (b.dataset.notify) {
     readForm(); ed.f.notify = !ed.f.notify;
     if (ed.f.notify && !ed.f.notifyTime) ed.f.notifyTime = ed.f.time || '';
@@ -1247,10 +1262,11 @@ function linkTask(t) {
     if (!days.length || !D.test(t.start || '')) return null;
     return Object.assign(task, { kind: 'repeat', days: [...new Set(days)].sort(), every: t.every > 1 ? t.every | 0 : 1, start: t.start, end: D.test(t.end || '') ? t.end : '' });
   }
-  if (!D.test(t.date || '') && !t.pending) return null;
+  const dl = D.test(t.deadline || '') ? t.deadline : '', pend = t.pending || dl;
+  if (!D.test(t.date || '') && !pend) return null;
   Object.assign(task, { kind: 'once', date: D.test(t.date || '') ? t.date : '' });
-  if (t.pending) task.pending = true;
-  if (D.test(t.deadline || '')) task.deadline = t.deadline;
+  if (pend) task.pending = true;
+  if (dl) task.deadline = dl;
   return task;
 }
 window.checkLink = () => {

@@ -14,7 +14,7 @@ Cualquier tarea:
 Tarea puntual:
 - date: día. Obligatorio, salvo si es pending
 - pending: true = si no se hace, sigue pendiente en vez de darse por no hecha. Puede ir sin date (y entonces no avisa)
-- deadline: fecha límite
+- deadline: fecha límite. Siempre junto con pending: true
 
 Tarea fija (se repite):
 - days: obligatorio, lista de días, 1=lunes … 7=domingo
