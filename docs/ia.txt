@@ -1,0 +1,30 @@
+Cómo añadir tareas a la app Semana: se genera un enlace y el usuario lo toca en su móvil.
+https://sankeyr3.github.io/semana/add/#JSON
+JSON = lista de tareas pasada por encodeURIComponent (codifica también los paréntesis). Todas en un solo enlace.
+
+Formatos: fechas "YYYY-MM-DD", horas "HH:MM" (24 h, con cero delante).
+
+Cualquier tarea:
+- title: obligatorio
+- time: hora de la tarea
+- notify: hora del aviso (es una hora, no true)
+- notes: notas
+- id: texto único; si ya existe en la app, no se vuelve a añadir (evita duplicados si se toca el enlace dos veces)
+
+Tarea puntual:
+- date: día. Obligatorio, salvo si es pending
+- pending: true = si no se hace, sigue pendiente en vez de darse por no hecha. Puede ir sin date (y entonces no avisa)
+- deadline: fecha límite
+
+Tarea fija (se repite):
+- days: obligatorio, lista de días, 1=lunes … 7=domingo
+- start: obligatorio, fecha desde la que empieza
+- end: fecha en la que acaba
+- every: cada cuántas semanas (1 por defecto), contando desde la semana de start
+
+Pon solo los campos que pida el usuario, más id. Si una tarea está mal, no se añade ninguna. El enlace solo añade: no edita, borra ni marca como hecha.
+
+Ejemplo, antes de codificar:
+[{"id":"dentista-2026-12-29","title":"Dentista","date":"2026-12-29","time":"17:00","notify":"16:00"},{"id":"gimnasio-lx","title":"Gimnasio","days":[1,3],"start":"2026-12-28"}]
+
+Si no sabes qué día es hoy, pregúntalo. Genera el enlace con código si puedes. Responde solo con el enlace y un resumen de una línea por tarea.
