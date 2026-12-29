@@ -191,6 +191,15 @@ textarea { min-height: 70px; resize: vertical; }
 .ct-row input[type=color] { width: 40px; height: 32px; padding: 0; border: 1px solid var(--line); background: none; flex: none; cursor: pointer; }
 .ct-row input[type=text] { width: 92px; flex: none; padding: 6px 8px; font-size: 12px; text-transform: lowercase; }
 .ct-row input.bad { outline: 1px solid var(--warn); }
+.cl { display: flex; align-items: center; gap: 12px; }
+.cl .task { flex: 1; min-width: 0; padding: 0; pointer-events: none; }
+#cBtn { flex: none; width: 34px; height: 34px; padding: 0; border: 1px solid var(--line); background: var(--soft); cursor: pointer; }
+#cSV, #cHue { position: relative; touch-action: none; cursor: crosshair; border: 1px solid var(--line); background-clip: padding-box !important; }
+#cSV { height: 150px; background: linear-gradient(to top, #000, transparent), linear-gradient(to right, #fff, transparent), hsl(var(--h), 100%, 50%); }
+#cHue { height: 28px; background: linear-gradient(to right, #f00, #ff0, #0f0, #0ff, #00f, #f0f, #f00); }
+#cSV i, #cHue i { position: absolute; pointer-events: none; border: 2px solid #fff; box-shadow: 0 0 0 1px #000, inset 0 0 0 1px #000; }
+#cSV i { width: 18px; height: 18px; margin: -9px; border-radius: 50%; }
+#cHue i { width: 10px; top: -3px; bottom: -3px; margin-left: -5px; }
 .menu {
   position: fixed; z-index: 25; display: flex; flex-direction: column; min-width: 200px;
   background: var(--bg); border: 1px solid var(--fg); box-shadow: 0 6px 18px rgba(0,0,0,.25);
@@ -308,10 +317,10 @@ function updateWidget() {
     for (let i = 0; i < 14; i++) {
       const d = addDays(today, i);
       days[d] = state.tasks.filter(t => t.deadline === d).map(t => ({ k: t.id + '|' + t.date, title: t.title, done: !!state.done[t.id + '|' + t.date], red: true }))
-        .concat(tasksOn(d).map(t => ({ k: t.id + '|' + d, time: t.time || '', title: t.title, done: !!state.done[t.id + '|' + d] })));
+        .concat(tasksOn(d).map(t => ({ k: t.id + '|' + d, time: t.time || '', title: t.title, c: t.color || '', done: !!state.done[t.id + '|' + d] })));
     }
     // Igual que la lista de la app: las marcadas hoy siguen (tachadas) hasta medianoche
-    const pend = pendList().map(t => ({ k: t.id + '|' + t.date, title: t.title, dl: t.deadline ? fmtShort(t.deadline) : '', done: doneToday(t) }));
+    const pend = pendList().map(t => ({ k: t.id + '|' + t.date, title: t.title, c: t.color || '', dl: t.deadline ? fmtShort(t.deadline) : '', done: doneToday(t) }));
     const cs = getComputedStyle(document.documentElement), bg = parseColor(cs.getPropertyValue('--bg')), colors = {};
     for (const k of ['bg', 'fg', 'muted', 'warn', 'time', 'accent', 'line']) {
       const c = parseColor(cs.getPropertyValue('--' + k)), a = c[3];
@@ -361,6 +370,8 @@ function occursOn(t, d) {
 // Pendientes: puntuales marcadas "queda pendiente" de días pasados que aún no has hecho
 const isPend = (t, d) => t.kind === 'once' && t.pending && !state.done[t.id + '|' + d] && !state.failed[t.id + '|' + d];
 // Fecha límite en rojo a la derecha de la tarea
+// Color propio de una tarea: solo el texto, y solo mientras está por hacer (hecha, no hecha o pasada va apagada como siempre)
+const ttlHtml = (t, on) => '<span class="ttl"' + (on && HEX.test(t.color || '') ? ' style="color:' + t.color + '"' : '') + '>' + esc(t.title) + '</span>';
 const dlHtml = t => t.deadline ? '<span class="dl">' + fmtShort(t.deadline) + '</span>' : '';
 const byTime = (a, b) => (a.time || '99') < (b.time || '99') ? -1 : (a.time || '99') > (b.time || '99') ? 1 : a.title.localeCompare(b.title);
 // Orden manual: el del propio día si lo has movido; si no, el último orden que diste a las fijas
@@ -529,7 +540,7 @@ function renderWeek() {
         '<button class="chk" data-chk="' + t.id + '|' + d + '" aria-label="Marcar hecha">' + (done ? '✓' : failed ? '✕' : '') + '</button>' +
         '<div class="body" data-open="' + t.id + '|' + d + '">' +
         (t.time ? '<span class="t">' + esc(t.time) + '</span>' : '') +
-        '<span class="ttl">' + esc(t.title) + '</span>' + (t.kind === 'repeat' ? '<span class="rep" title="Fija">↻</span>' : '') +
+        ttlHtml(t, !done && !failed && !pend) + (t.kind === 'repeat' ? '<span class="rep" title="Fija">↻</span>' : '') +
         (t.notes ? '<div class="note">' + esc(t.notes) + '</div>' : '') + '</div>' + dlHtml(t) + '</div>';
     }
     html += '</section>';
@@ -564,7 +575,7 @@ function renderPend() {
   const row = (t, done) => '<div class="task' + (done ? ' done' : '') + '" data-key="' + t.id + '|' + t.date + '">' +
     '<button class="chk" data-chk="' + t.id + '|' + t.date + '" aria-label="Marcar hecha">' + (done ? '✓' : '') + '</button>' +
     '<div class="body" data-open="' + t.id + '|' + t.date + '">' + (t.time ? '<span class="t">' + esc(t.time) + '</span>' : '') +
-    '<span class="ttl">' + esc(t.title) + '</span>' + (t.date ? '<span class="pd">' + fmtShort(t.date) + '</span>' : '') +
+    ttlHtml(t, !done) + (t.date ? '<span class="pd">' + fmtShort(t.date) + '</span>' : '') +
     (t.notes ? '<div class="note">' + esc(t.notes) + '</div>' : '') + '</div>' + dlHtml(t) + '</div>';
   let h = list.length ? '<div id="pendList">' + list.map(t => row(t, doneToday(t))).join('') + '</div>' : '<div class="empty">nada pendiente</div>';
   if (old.length) {
@@ -741,6 +752,7 @@ function drawEditor() {
   if (f.notify) h += '<div class="field"><label for="fNotifyTime">hora del aviso</label><input type="time" id="fNotifyTime" value="' + esc(f.notifyTime || '') + '"></div>';
   h += '</div>';
   h += '<div class="field"><textarea id="fNotes" maxlength="1000" aria-label="notas" placeholder="notas">' + esc(f.notes) + '</textarea></div>';
+  h += '<div class="field"><span class="lab">color</span><div class="cl"><button id="cBtn" aria-label="color de la tarea"></button><div class="task" id="cPrev" hidden></div></div><div class="field" id="cPick" hidden></div></div>';
   h += '<div class="err" id="eErr"></div></div><div class="actions"><div class="chips">';
   if (existing) {
     if (repOcc) h += '<button class="b" id="eSkip">quitar solo este día</button>';
@@ -748,7 +760,54 @@ function drawEditor() {
   }
   h += '</div><button class="b" id="eSave">guardar</button></div>';
   $('sheet').innerHTML = h;
+  drawPicker();
 }
+
+// ---------- Color de la tarea: selector libre dentro del formulario (el de Android no avisa hasta aceptar) ----------
+function hsvToHex(h, s, v) {
+  const f = n => { const k = (n + h / 60) % 6; return Math.round(255 * (v - v * s * Math.max(0, Math.min(k, 4 - k, 1)))); };
+  return toHex([f(5), f(3), f(1)]);
+}
+function hexToHsv(hex) {
+  const [r, g, b] = parseColor(hex).map(x => x / 255), v = Math.max(r, g, b), d = v - Math.min(r, g, b);
+  const h = !d ? 0 : v === r ? ((g - b) / d + 6) % 6 : v === g ? (b - r) / d + 2 : (r - g) / d + 4;
+  return { h: h * 60, s: v ? d / v : 0, v };
+}
+function drawPicker() {
+  const box = $('cPick'); box.hidden = $('cPrev').hidden = !ed.cOpen;
+  if (ed.cOpen) {
+    // Sin color todavía: se parte de un azul, pero no se aplica hasta tocar el selector
+    if (!ed.hsv) ed.hsv = ed.f.color ? hexToHsv(ed.f.color) : { h: 210, s: .7, v: .85 };
+    box.innerHTML = '<div id="cSV"><i></i></div><div id="cHue"><i></i></div><div class="chips"><button class="b mut" id="cNone">sin color</button></div>';
+  }
+  paintColor();
+}
+function paintColor() {
+  $('cBtn').style.background = ed.f.color || '';
+  if (!ed.cOpen) return;
+  const { h, s, v } = ed.hsv, sv = $('cSV'), val = id => $(id) ? $(id).value : '';
+  sv.style.setProperty('--h', h);
+  Object.assign(sv.firstChild.style, { left: s * 100 + '%', top: (1 - v) * 100 + '%' });
+  $('cHue').firstChild.style.left = h / 3.6 + '%';
+  sv.firstChild.hidden = $('cHue').firstChild.hidden = !ed.f.color;
+  // Así se verá en la lista, con el tema puesto
+  const time = val('fTime'), t = { title: val('fTitle').trim() || 'tarea', color: ed.f.color, deadline: val('fDeadline') };
+  $('cPrev').innerHTML = '<span class="chk"></span><div class="body">' + (time ? '<span class="t">' + esc(time) + '</span>' : '') + ttlHtml(t, true) +
+    (ed.f.kind === 'repeat' ? '<span class="rep">↻</span>' : '') + '</div>' + dlHtml(t);
+}
+function pickColor(pad, e) {
+  const r = pad.getBoundingClientRect(), k = x => Math.max(0, Math.min(1, x)), x = k((e.clientX - r.left) / r.width), y = k((e.clientY - r.top) / r.height), c = ed.hsv;
+  if (pad.id === 'cHue') c.h = Math.min(359.9, x * 360); else { c.s = x; c.v = 1 - y; }
+  ed.f.color = hsvToHex(c.h, c.s, c.v); paintColor();
+}
+$('sheet').addEventListener('pointerdown', e => {
+  const pad = e.target.closest('#cSV, #cHue'); if (!pad) return;
+  try { pad.setPointerCapture(e.pointerId); } catch (x) {}
+  pad.dataset.on = 1; pickColor(pad, e);
+});
+$('sheet').addEventListener('pointermove', e => { const pad = e.target.closest('#cSV, #cHue'); if (pad && pad.dataset.on) pickColor(pad, e); });
+for (const ev of ['pointerup', 'pointercancel']) $('sheet').addEventListener(ev, e => { const pad = e.target.closest('#cSV, #cHue'); if (pad) delete pad.dataset.on; });
+$('sheet').addEventListener('input', () => { if (ed && ed.cOpen) paintColor(); });
 
 function readForm() {
   const f = ed.f, v = id => $(id) ? $(id).value : undefined;
@@ -778,7 +837,7 @@ function saveEditor() {
   const f = ed.f, err = $('eErr');
   if (!f.title) return err.textContent = 'Escribe qué tienes que hacer.';
   if (f.notify && !f.notifyTime) return err.textContent = 'Pon la hora del aviso.';
-  const clean = { title: f.title, notes: f.notes || '', time: f.time || '', notify: !!f.notify, notifyTime: f.notify ? f.notifyTime : '' };
+  const clean = { title: f.title, notes: f.notes || '', time: f.time || '', notify: !!f.notify, notifyTime: f.notify ? f.notifyTime : '', color: f.color || '' };
   if (ed.id && f.kind === 'repeat' && ed.occ && ed.scope === 'one') {
     // Excepción: saca ese día de la serie y crea una puntual con los cambios
     const day = ed.oneDate || ed.occ;
@@ -859,6 +918,12 @@ $('sheet').addEventListener('click', e => {
   if (b.id === 'eClose') return closeEditor();
   if (b.id === 'eSave') return saveEditor();
   if (b.id === 'eDel') return deleteTask();
+  if (b.id === 'cBtn') {
+    ed.cOpen = !ed.cOpen; drawPicker();
+    if (ed.cOpen) { const fm = $('sheet').querySelector('.form'); fm.scrollTop = fm.scrollHeight; }
+    return;
+  }
+  if (b.id === 'cNone') { ed.f.color = ''; ed.hsv = null; return drawPicker(); }
   if (b.id === 'eSkip') {
     state.skip[ed.id + '|' + ed.occ] = 1; delete state.done[ed.id + '|' + ed.occ];
     save(); closeEditor(); render(); return toast('quitada solo ese día');
@@ -1003,7 +1068,7 @@ function duplicateTask(id, d) {
   const t = state.tasks.find(x => x.id === id), to = d, nid = uid();
   const ids = tasksOn(d).map(x => x.id);
   ids.splice(ids.indexOf(id) + 1, 0, nid);
-  state.tasks.push(Object.assign({ id: nid, kind: 'once', date: to, title: t.title, notes: t.notes, time: t.time, notify: t.notify, notifyTime: t.notifyTime }, t.pending ? { pending: true } : {}, t.deadline ? { deadline: t.deadline } : {}));
+  state.tasks.push(Object.assign({ id: nid, kind: 'once', date: to, title: t.title, notes: t.notes, time: t.time, notify: t.notify, notifyTime: t.notifyTime, color: t.color || '' }, t.pending ? { pending: true } : {}, t.deadline ? { deadline: t.deadline } : {}));
   if (d) state.order[d] = ids;
   save(); render();
   const row = document.querySelector('.task[data-key="' + nid + '|' + to + '"]');
@@ -1203,7 +1268,7 @@ function changeDay(id, from, to) {
 function detachOccurrence(id, occ, date, fields) {
   const t = state.tasks.find(x => x.id === id), nid = uid();
   state.skip[id + '|' + occ] = 1;
-  state.tasks.push(Object.assign({ id: nid, kind: 'once', date, title: t.title, notes: t.notes, time: t.time, notify: t.notify, notifyTime: t.notifyTime }, fields));
+  state.tasks.push(Object.assign({ id: nid, kind: 'once', date, title: t.title, notes: t.notes, time: t.time, notify: t.notify, notifyTime: t.notifyTime, color: t.color || '' }, fields));
   moveDone(id + '|' + occ, nid + '|' + date);
   return nid;
 }

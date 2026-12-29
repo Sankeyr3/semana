@@ -172,7 +172,7 @@ public class Widget extends AppWidgetProvider {
         if (done) s.setSpan(new StrikethroughSpan(), st, s.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
         v.setTextViewText(R.id.title, s);
         // Las del día límite siguen en rojo aunque estén hechas (tachadas y algo más tenues, como en la app)
-        v.setTextColor(R.id.title, red ? (done ? (warn & 0x00ffffff) | 0x8c000000 : warn) : done ? muted : fg);
+        v.setTextColor(R.id.title, red ? (done ? (warn & 0x00ffffff) | 0x8c000000 : warn) : done ? muted : col(t, "c", String.format("#%06x", fg & 0xffffff)));
         v.setTextViewText(R.id.side, t.optString("dl", ""));
         v.setTextColor(R.id.side, warn);
         // Casilla como en la app (roja si es el día límite y no está hecha); tocar la fila la marca
